@@ -1,0 +1,174 @@
+"""Fonctions propres au système (Windows / Mac) : application au premier plan,
+presse-papiers « privé », envoi de touches."""
+from __future__ import annotations
+
+import sys
+import time
+
+import pyperclip
+from pynput.keyboard import Controller, Key
+
+from .parametrage import Raccourci
+
+MAC = sys.platform == "darwin"
+WIN = sys.platform == "win32"
+_clavier = Controller()
+
+# ---------------------------------------------------------------------------
+# Application au premier plan
+# ---------------------------------------------------------------------------
+if WIN:
+    import ctypes
+    from ctypes import wintypes
+
+    _u32 = ctypes.WinDLL("user32", use_last_error=True)
+    _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    _u32.GetForegroundWindow.restype = wintypes.HWND
+    _u32.SetClipboardData.restype = wintypes.HANDLE
+    _u32.SetClipboardData.argtypes = (wintypes.UINT, wintypes.HANDLE)
+    _k32.GlobalAlloc.restype = wintypes.HGLOBAL
+    _k32.GlobalAlloc.argtypes = (wintypes.UINT, ctypes.c_size_t)
+    _k32.GlobalLock.restype = ctypes.c_void_p
+    _k32.GlobalLock.argtypes = (wintypes.HGLOBAL,)
+    _k32.GlobalUnlock.argtypes = (wintypes.HGLOBAL,)
+    _u32.OpenClipboard.argtypes = (wintypes.HWND,)
+
+    def app_active():
+        h = _u32.GetForegroundWindow()
+        pid = wintypes.DWORD()
+        _u32.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        nom = ""
+        hp = _k32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if hp:
+            buf = ctypes.create_unicode_buffer(1024)
+            taille = wintypes.DWORD(1024)
+            if _k32.QueryFullProcessImageNameW(hp, 0, buf, ctypes.byref(taille)):
+                nom = buf.value.split("\\")[-1]
+            _k32.CloseHandle(hp)
+        return h, nom
+
+    def activer(h) -> None:
+        if not h:
+            return
+        fg = _u32.GetWindowThreadProcessId(_u32.GetForegroundWindow(), None)
+        moi = _k32.GetCurrentThreadId()
+        attache = fg != moi and _u32.AttachThreadInput(moi, fg, True)
+        _u32.SetForegroundWindow(h)
+        _u32.BringWindowToTop(h)
+        if attache:
+            _u32.AttachThreadInput(moi, fg, False)
+
+    _FMT_HISTO = _u32.RegisterClipboardFormatW("CanIncludeInClipboardHistory")
+    _FMT_CLOUD = _u32.RegisterClipboardFormatW("CanUploadToCloudClipboard")
+
+    def _globale(octets: bytes):
+        h = _k32.GlobalAlloc(0x2, len(octets))
+        p = _k32.GlobalLock(h)
+        ctypes.memmove(p, octets, len(octets))
+        _k32.GlobalUnlock(h)
+        return h
+
+    def copier(texte: str) -> None:
+        """Texte exclu de l'historique Windows (Win+V) et du cloud Microsoft."""
+        for _ in range(10):
+            if _u32.OpenClipboard(None):
+                try:
+                    _u32.EmptyClipboard()
+                    _u32.SetClipboardData(13, _globale((texte + "\0").encode("utf-16-le")))
+                    for fmt in (_FMT_HISTO, _FMT_CLOUD):
+                        _u32.SetClipboardData(fmt, _globale(b"\0\0\0\0"))
+                finally:
+                    _u32.CloseClipboard()
+                if lire() == texte:
+                    return
+            time.sleep(0.02)
+        pyperclip.copy(texte)
+
+elif MAC:
+    from AppKit import NSPasteboard, NSPasteboardTypeString, NSWorkspace
+
+    def app_active():
+        app = NSWorkspace.sharedWorkspace().frontmostApplication()
+        if app is None:
+            return None, ""
+        url = app.executableURL()
+        return app, (url.lastPathComponent() if url else app.localizedName() or "")
+
+    def activer(app) -> None:
+        if app is not None:
+            app.activateWithOptions_(1 << 1)  # NSApplicationActivateIgnoringOtherApps
+
+    def copier(texte: str) -> None:
+        """Texte marqué « confidentiel » : ignoré des gestionnaires d'historique."""
+        pb = NSPasteboard.generalPasteboard()
+        pb.clearContents()
+        pb.setString_forType_(texte, NSPasteboardTypeString)
+        pb.setString_forType_("", "org.nspasteboard.ConcealedType")
+        pb.setString_forType_("", "org.nspasteboard.TransientType")
+
+else:  # Linux : usage de développement
+    def app_active():
+        return None, ""
+
+    def activer(app) -> None:
+        pass
+
+    def copier(texte: str) -> None:
+        pyperclip.copy(texte)
+
+
+def lire() -> str:
+    for _ in range(10):
+        try:
+            return pyperclip.paste() or ""
+        except pyperclip.PyperclipException:
+            time.sleep(0.03)
+    return ""
+
+
+# ---------------------------------------------------------------------------
+# Touches
+# ---------------------------------------------------------------------------
+_MODIFS = {"ctrl": Key.ctrl, "alt": Key.alt, "shift": Key.shift, "cmd": Key.cmd}
+_NOMS = {"tab": Key.tab, "entree": Key.enter, "enter": Key.enter, "echap": Key.esc, "esc": Key.esc,
+         "espace": Key.space, "space": Key.space, "haut": Key.up, "up": Key.up, "bas": Key.down,
+         "down": Key.down, "gauche": Key.left, "left": Key.left, "droite": Key.right, "right": Key.right,
+         "debut": Key.home, "home": Key.home, "fin": Key.end, "end": Key.end, "retour": Key.backspace,
+         "backspace": Key.backspace, "suppr": Key.delete, "delete": Key.delete}
+
+
+def appuyer(r: Raccourci, delai: float = 0.03) -> None:
+    t = r.touche
+    touche = _NOMS.get(t) or (getattr(Key, t) if t.startswith("f") and len(t) > 1 else t)
+    mods = [_MODIFS[m] for m in sorted(r.modificateurs)]
+    for m in mods:
+        _clavier.press(m)
+        time.sleep(delai)
+    _clavier.press(touche)
+    time.sleep(0.02)
+    _clavier.release(touche)
+    time.sleep(delai)
+    for m in reversed(mods):
+        _clavier.release(m)
+        time.sleep(delai)
+
+
+def coller() -> None:
+    """Ctrl+V (Windows) ou Cmd+V (Mac)."""
+    appuyer(Raccourci(frozenset({"cmd" if MAC else "ctrl"}), touche="v"))
+
+
+def relacher_modificateurs() -> None:
+    """Relâche les modificateurs du raccourci encore enfoncés.
+    PIÈGE (Windows) : relâcher Alt seul ouvre le menu de l'application ->
+    Ctrl est pressé avant et relâché après."""
+    base = Key.cmd if MAC else Key.ctrl
+    _clavier.press(base)
+    for k in (Key.shift, Key.shift_r, Key.alt, Key.alt_r, Key.cmd, Key.ctrl_r, Key.ctrl):
+        if k == base:
+            continue
+        try:
+            _clavier.release(k)
+        except Exception:
+            pass
+    _clavier.release(base)

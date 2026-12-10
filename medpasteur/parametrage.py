@@ -1,0 +1,144 @@
+"""Paramétrage : fichier parametrage.json (documents, raccourcis, options).
+
+Le fichier fourni (medpasteur/donnees/parametrage.json) est copié au premier
+lancement dans le dossier des réglages de l'utilisateur, où il peut être
+modifié sans programmer :
+  Windows : %APPDATA%\\MedPasteur\\parametrage.json
+  Mac     : ~/Library/Application Support/MedPasteur/parametrage.json
+Code pur (hors chemins) : testé par tests/test_parametrage.py.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+ACTIONS_ETAPES = ("coller", "touche", "pause")
+TOUCHES = {"tab", "entree", "enter", "echap", "esc", "espace", "space", "haut", "up", "bas", "down",
+           "gauche", "left", "droite", "right", "debut", "home", "fin", "end", "retour", "backspace",
+           "suppr", "delete"} | {f"f{i}" for i in range(1, 13)}
+MODIFS = {"ctrl": "ctrl", "control": "ctrl", "contrôle": "ctrl", "alt": "alt", "option": "alt",
+          "maj": "shift", "shift": "shift", "cmd": "cmd", "commande": "cmd", "win": "cmd", "windows": "cmd"}
+BOUTONS = {"clic molette": "middle", "molette": "middle", "clic milieu": "middle",
+           "bouton latéral 1": "x1", "bouton lateral 1": "x1", "bouton latéral 2": "x2", "bouton lateral 2": "x2"}
+
+
+def dossier_donnees() -> Path:
+    """Données fournies (compatible PyInstaller)."""
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+    return base / "medpasteur" / "donnees"
+
+
+def dossier_reglages() -> Path:
+    if sys.platform == "win32":
+        return Path(os.environ.get("APPDATA", Path.home())) / "MedPasteur"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "MedPasteur"
+    return Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "medpasteur"
+
+
+@dataclass
+class Raccourci:
+    modificateurs: frozenset
+    touche: str = ""      # clavier : lettre, chiffre ou nom (f2, espace...)
+    bouton: str = ""      # souris : middle, x1, x2
+
+    @property
+    def souris(self) -> bool:
+        return bool(self.bouton)
+
+    def pynput(self) -> str:
+        """Format de pynput.keyboard.GlobalHotKeys, ex. '<ctrl>+<alt>+h'."""
+        noms = {"espace": "space", "entree": "enter", "echap": "esc"}
+        parties = [f"<{m}>" for m in sorted(self.modificateurs)]
+        t = noms.get(self.touche, self.touche)
+        parties.append(t if len(t) == 1 else f"<{t}>")
+        return "+".join(parties)
+
+    def __str__(self) -> str:
+        noms = {"ctrl": "Ctrl", "alt": "Alt", "shift": "Maj", "cmd": "Cmd"}
+        b = {"middle": "Clic molette", "x1": "Bouton latéral 1", "x2": "Bouton latéral 2"}
+        mods = [noms[m] for m in ("ctrl", "alt", "shift", "cmd") if m in self.modificateurs]
+        return "+".join(mods + [b[self.bouton] if self.bouton else self.touche.upper()])
+
+
+def analyser_raccourci(texte: str) -> Raccourci | None:
+    """'Ctrl+Alt+H', 'Maj+Clic molette', 'Cmd+Maj+F2'... ; None si invalide."""
+    if not texte or not texte.strip():
+        return None
+    parties = [p.strip().lower() for p in texte.split("+")]
+    mods, dernier = set(), parties[-1]
+    for p in parties[:-1]:
+        if p not in MODIFS:
+            return None
+        mods.add(MODIFS[p])
+    if dernier in BOUTONS:
+        return Raccourci(frozenset(mods), bouton=BOUTONS[dernier])
+    if len(dernier) == 1 and dernier.isalnum() or dernier in TOUCHES:
+        # Une lettre seule (même avec Maj) empêcherait d'écrire : Ctrl, Alt ou Cmd exigé
+        if len(dernier) == 1 and not mods - {"shift"}:
+            return None
+        return Raccourci(frozenset(mods), touche=dernier)
+    return None
+
+
+class ErreurParametrage(ValueError):
+    pass
+
+
+def valider(p: dict) -> dict:
+    """Vérifie le paramétrage ; message clair en cas d'erreur."""
+    if not isinstance(p, dict):
+        raise ErreurParametrage("objet JSON attendu")
+    docs = p.get("documents")
+    if not isinstance(docs, list) or not docs:
+        raise ErreurParametrage("« documents » doit être une liste non vide")
+    vus = set()
+    for i, d in enumerate(docs, 1):
+        b = d.get("balise") if isinstance(d, dict) else None
+        if not b or not str(b).replace("_", "").isalnum() or b.upper() != b:
+            raise ErreurParametrage(f"document {i} : « balise » en MAJUSCULES attendue (ex. COURRIER)")
+        if b in vus:
+            raise ErreurParametrage(f"balise {b} en double")
+        vus.add(b)
+        for j, e in enumerate(d.get("etapes") or [], 1):
+            act = [k for k in ACTIONS_ETAPES if k in e]
+            if len(act) != 1:
+                raise ErreurParametrage(f"{b}, étape {j} : une action parmi coller, touche, pause")
+            if act[0] == "touche" and analyser_touche(e["touche"]) is None:
+                raise ErreurParametrage(f"{b}, étape {j} : touche inconnue « {e['touche']} »")
+    for cle, val in (p.get("raccourcis") or {}).items():
+        if val and analyser_raccourci(val) is None:
+            raise ErreurParametrage(f"raccourci « {cle} » invalide : « {val} »")
+    return p
+
+
+def analyser_touche(nom: str) -> Raccourci | None:
+    """Touche d'une étape : 'Tab', 'Entree', 'Ctrl+A' (lettre seule permise)."""
+    n = (nom or "").strip().lower()
+    if n in TOUCHES or len(n) == 1 and n.isalnum():
+        return Raccourci(frozenset(), touche=n)
+    r = analyser_raccourci(nom)
+    return r if r and not r.souris else None
+
+
+def charger(chemin: Path | None = None) -> tuple[dict, Path]:
+    """Paramétrage de l'utilisateur (créé au besoin depuis celui fourni)."""
+    fourni = dossier_donnees() / "parametrage.json"
+    if chemin is None:
+        chemin = dossier_reglages() / "parametrage.json"
+        if not chemin.exists():
+            chemin.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(fourni, chemin)
+    with open(chemin, encoding="utf-8-sig") as f:
+        return valider(json.load(f)), chemin
+
+
+def chemin_prompt(p: dict) -> Path:
+    """Prompt de l'utilisateur s'il existe dans les réglages, sinon celui fourni."""
+    nom = p.get("prompt", "prompt_heidi.txt")
+    perso = dossier_reglages() / nom
+    return perso if perso.exists() else dossier_donnees() / nom

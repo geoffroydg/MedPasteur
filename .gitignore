@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+build/
+dist/
+*.spec
+.venv/
+# Jamais de donnees patient ni de reglages locaux
+parametrage.local.json

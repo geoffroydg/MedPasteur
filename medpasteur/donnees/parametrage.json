@@ -1,0 +1,25 @@
+{
+  "_lisezmoi": "Paramétrage de MedPasteur. Voir README.md. Après modification : bouton « Recharger le paramétrage ».",
+  "version": 1,
+  "raccourcis": {
+    "menu_clavier": "Ctrl+Alt+H",
+    "menu_souris": "Maj+Clic molette"
+  },
+  "collage_automatique": true,
+  "garder_mise_en_forme": false,
+  "applications_ignorees": ["DrSanteDesktop.exe", "DrSanteDesktop"],
+  "applications_autorisees": [],
+  "prompt": "prompt_heidi.txt",
+  "options_prompt": {},
+  "documents": [
+    { "balise": "OBSERVATION", "libelle": "Observation de consultation" },
+    { "balise": "COURRIER", "libelle": "Courrier", "ligne_repere": true },
+    { "balise": "ORDONNANCE", "libelle": "Ordonnance", "ligne_repere": true },
+    { "balise": "KINE", "libelle": "Kinésithérapie", "ligne_repere": true },
+    { "balise": "INFIRMIER", "libelle": "Soins infirmiers", "ligne_repere": true },
+    { "balise": "BIOLOGIE", "libelle": "Biologie", "ligne_repere": true },
+    { "balise": "IMAGERIE", "libelle": "Imagerie", "ligne_repere": true },
+    { "balise": "CERTIFICAT", "libelle": "Certificat", "ligne_repere": true },
+    { "balise": "ARRET", "libelle": "Arrêt de travail (motif)", "ligne_repere": false }
+  ]
+}
