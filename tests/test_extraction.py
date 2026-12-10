@@ -9,36 +9,57 @@ DOCS = json.loads((Path(__file__).parent.parent / "medpasteur" / "donnees" / "pa
 
 SYNTHESE = (
     "Préambule libre\r\n"
-    "[OBSERVATION]\r\nMotif : **toux**\r\nExamen : normal\r\n[FIN_OBSERVATION]\r\n---DOC---\r\n"
-    "[COURRIER]\r\nCARDIOLOGIE\r\nChère Consœur,\r\nqui présente une dyspnée.\r\n[FIN_COURRIER]\r\n---DOC---\r\n"
+    "[OBSERVATION]\r\nToux\r\n- Toux **sèche** depuis 3 jours\r\n- Examen: auscultation normale\r\n"
+    "-> RHINOPHARYNGITE ; surveillance\r\n[FIN_OBSERVATION]\r\n---DOC---\r\n"
+    "[COURRIER]\r\nCARDIOLOGIE\r\nChère Consœur,\r\nqui présente une dyspnée.\r\n{MEDECIN}\r\n[FIN_COURRIER]\r\n---DOC---\r\n"
     "**[COURRIER]**\r\nPNEUMOLOGIE\r\nTexte 2\r\n[FIN_COURRIER]\r\n---DOC---\r\n"
-    "[KINE]\r\nRééducation lombaire\r\n[À COMPLÉTER : nombre de séances]\r\n[FIN_KINE]\r\n---DOC---\r\n"
-    "[CERTIFICAT]\r\nSPORT — ABSENCE DE CONTRE-INDICATION\r\nTexte du certificat\r\n"   # fermeture oubliée
-    "[ARRET]\r\nLombalgie aiguë\r\n[FIN_ARRET]\r\n"
+    "[KINE]\r\nSOUS-CATÉGORIE : Rééducation\r\nTITRE : Rééducation lombaire\r\n"
+    "A faire pratiquer par masseur kinésithérapeute :\r\n- Rééducation d'une affection du rachis lombo-sacré\r\n[FIN_KINE]\r\n---DOC---\r\n"
+    "[PSY]\r\nMadame, Monsieur,\r\nJe vous adresse\r\n[FIN_PSY]\r\n---DOC---\r\n"
+    "[CERTIFICAT]\r\nEPS — INAPTITUDE\r\nJe soussigné {MEDECIN}, certifie... [À COMPLÉTER : durée]\r\n"   # fermeture oubliée
+    "[IMAGERIE]\r\nRADIOGRAPHIE\r\nSOUS-CATÉGORIE : Radiographie\r\nTITRE : Radiographie du poignet gauche\r\n"
+    "A faire pratiquer en cabinet de radiologie.\r\n[FIN_IMAGERIE]\r\n"
 )
 
 
 def test_liste_et_ordre():
     docs = ex.lister_documents(SYNTHESE, DOCS)
     assert [d.libelle for d in docs] == [
-        "Observation de consultation — Motif : toux",
+        "Observation (anamnèse, examen, diagnostic, synthèse) — Toux",
         "Courrier 1/2 — CARDIOLOGIE",
         "Courrier 2/2 — PNEUMOLOGIE",
-        "Kinésithérapie — Rééducation lombaire",
-        "Certificat — SPORT — ABSENCE DE CONTRE-INDICATION",
-        "Arrêt de travail (motif) — Lombalgie aiguë",
+        "Kiné — Rééducation lombaire",
+        "Psychologue (Mon soutien psy) — Madame, Monsieur,",
+        "Certificat — EPS — INAPTITUDE",
+        "Imagerie — Radiographie du poignet gauche",
     ]
 
 
-def test_ligne_repere_non_collee():
+def test_ligne_repere_et_titre_non_colles():
     docs = ex.lister_documents(SYNTHESE, DOCS)
-    assert docs[1].texte == "Chère Consœur,\r\nqui présente une dyspnée."
-    assert docs[0].texte.startswith("Motif : **toux**")   # pas de ligne repère pour l'observation
+    assert docs[1].texte == "Chère Consœur,\r\nqui présente une dyspnée.\r\n{MEDECIN}"
+    assert docs[3].texte == ("A faire pratiquer par masseur kinésithérapeute :\r\n"
+                             "- Rééducation d'une affection du rachis lombo-sacré")
+    assert docs[6].texte == "A faire pratiquer en cabinet de radiologie."
+    assert docs[0].texte.startswith("Toux\r\n- Toux **sèche**")   # observation collée en entier
 
 
 def test_fermeture_oubliee():
     docs = ex.lister_documents(SYNTHESE, DOCS)
-    assert docs[4].texte == "Texte du certificat"
+    assert docs[5].texte == "Je soussigné {MEDECIN}, certifie... [À COMPLÉTER : durée]"
+
+
+def test_macro_medecin():
+    assert ex.remplacer_macros("Signé {MEDECIN} et {{MEDECIN}}", "Docteur DUPONT Jean") == \
+        "Signé Docteur DUPONT Jean et Docteur DUPONT Jean"
+    assert ex.remplacer_macros("{MEDECIN}", "") == "[À COMPLÉTER : nom du médecin]"
+
+
+def test_certificat_violences():
+    t = ("Je soussigné {MEDECIN}, docteur en médecine, certifie avoir examiné le 10/12/2026 à [À COMPLÉTER], à Reims\n"
+         "Constatations médicales\n- [À COMPLÉTER]\nConclusion\n[ITT À DÉTERMINER PAR LE MÉDECIN]")
+    m = ex.elements_a_completer(t)
+    assert any("ITT" in x for x in m) and any("Heure" in x for x in m) and any("constatation" in x for x in m)
 
 
 def test_rien():
@@ -47,7 +68,7 @@ def test_rien():
 
 
 def test_balise_dans_le_texte_ignoree():
-    t = "[KINE]\r\nZone\r\nVoir aussi [COURRIER] plus tard\r\n[FIN_KINE]"
+    t = "[KINE]\r\nTITRE : Zone\r\nVoir aussi [COURRIER] plus tard\r\n[FIN_KINE]"
     docs = ex.lister_documents(t, DOCS)
     assert len(docs) == 1 and "Voir aussi [COURRIER] plus tard" in docs[0].texte
 
@@ -61,8 +82,8 @@ def test_mise_en_forme():
 
 def test_elements_a_completer():
     docs = ex.lister_documents(SYNTHESE, DOCS)
-    m = ex.elements_a_completer(docs[3].texte)
-    assert len(m) == 1 and m[0].startswith("nombre de séances")
+    m = ex.elements_a_completer(docs[5].texte)
+    assert len(m) == 1 and m[0].startswith("durée manquant(e)")
     assert ex.elements_a_completer(docs[1].texte) == []
 
 
@@ -73,10 +94,15 @@ def test_filtrer_prompt():
 
 
 def test_prompt_fourni_coherent_avec_parametrage():
-    """Chaque balise du paramétrage figure dans le prompt (ouverture et fermeture)."""
+    """Chaque balise du paramétrage figure dans le prompt (ouverture et fermeture),
+    et le prompt garde les règles de Dr Santé outils voulues."""
     prompt = (Path(__file__).parent.parent / "medpasteur" / "donnees" / "prompt_heidi.txt").read_text(encoding="utf-8")
     assert "NE JAMAIS INVENTER" in prompt
     for d in DOCS:
         assert f"[{d['balise']}]" in prompt and f"[FIN_{d['balise']}]" in prompt, d["balise"]
-    # Le modèle du prompt lui-même est bien découpé par le logiciel
-    assert len(ex.lister_documents(prompt, DOCS)) == len(DOCS)
+    trouvees = {d.balise for d in ex.lister_documents(prompt, DOCS)}
+    assert trouvees == {d["balise"] for d in DOCS}
+    for regle in ("NGAP titre XIV", "NGAP titre XVI", "jamais de bilan, prise de sang", "{MEDECIN}"):
+        assert regle in prompt, regle
+    for interdit in ("Dr Santé", "[DRSANTE]", "{AuteurNomLong}", "{NomPrenomPatient}", "[BIOLOGIE]"):
+        assert interdit not in prompt, interdit

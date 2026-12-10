@@ -18,7 +18,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Iterable
 
-__all__ = ["Document", "blocs", "lister_documents", "preparer_collage",
+__all__ = ["Document", "blocs", "lister_documents", "preparer_collage", "remplacer_macros",
            "nettoyer_mise_en_forme", "elements_a_completer", "filtrer_prompt"]
 
 
@@ -64,6 +64,19 @@ def _resume(texte: str, n: int = 50) -> str:
     return ""
 
 
+def _titre(texte: str) -> tuple[str, str]:
+    """Retire les lignes « TITRE : » et « SOUS-CATÉGORIE : » ; renvoie (titre, reste)."""
+    nl = "\r\n" if "\r\n" in texte else "\n"
+    titre, reste = "", []
+    for l in re.split(r"\r?\n", texte):
+        m = re.match(r"^\s*TITRE\s*:\s*(.+?)\s*$", l, re.I)
+        if m and not titre:
+            titre = m.group(1).replace("**", "")
+        elif not re.match(r"^\s*SOUS[- ]CAT[ÉE]GORIE\s*:", l, re.I):
+            reste.append(l)
+    return titre, _tr(nl.join(reste))
+
+
 def lister_documents(texte: str, definitions: list[dict]) -> list[Document]:
     """Tous les documents du presse-papiers, dans l'ordre du paramétrage."""
     docs: list[Document] = []
@@ -75,10 +88,20 @@ def lister_documents(texte: str, definitions: list[dict]) -> list[Document]:
             if d.get("ligne_repere"):
                 repere, corps = _ligne_repere(b)
             else:
-                repere, corps = _resume(b), b
+                repere, corps = "", b
+            if d.get("titre"):
+                titre, corps = _titre(corps)
+                repere = titre or repere
+            if not repere:
+                repere = _resume(corps)
             libelle = d.get("libelle", d["balise"]) + num + (f" — {repere}" if repere else "")
             docs.append(Document(d["balise"], libelle, corps, list(d.get("etapes") or [])))
     return docs
+
+
+def remplacer_macros(t: str, nom_medecin: str) -> str:
+    """{MEDECIN} -> nom du médecin réglé dans MedPasteur (sinon mention à compléter)."""
+    return re.sub(r"\{\{?MEDECIN\}?\}", nom_medecin.strip() or "[À COMPLÉTER : nom du médecin]", t or "")
 
 
 def nettoyer_mise_en_forme(t: str) -> str:
@@ -97,13 +120,32 @@ def preparer_collage(t: str, garder_mise_en_forme: bool = False) -> str:
 
 
 def elements_a_completer(texte: str) -> list[str]:
-    """Mentions [À COMPLÉTER : ...] laissées par Heidi (élément obligatoire non dit)."""
+    """Éléments OBLIGATOIRES manquants (alerte après collage) :
+    - mentions [À COMPLÉTER : élément] laissées par Heidi ;
+    - certificat initial de violences : ITT, heure de l'examen, aucune constatation."""
     res = []
+    section, vu_constat, constat_remplies = "", False, False
     for ligne in re.split(r"\r?\n", texte or ""):
         t = ligne.strip()
+        if not t:
+            continue
+        if re.match(r"^(Déclarations de la personne examinée|Doléances|Constatations médicales|"
+                    r"Examens complémentaires et avis|Conclusion)$", t):
+            section = t
+            continue
         for m in re.finditer(r"\[\s*[ÀàAa] COMPL[ÉEée]TER\s*:\s*([^\]]+)\]", t):
             extrait = t if len(t) <= 60 else t[:57] + "..."
-            res.append(f"{m.group(1).strip()} : {extrait}")
+            res.append(f"{m.group(1).strip()} manquant(e) : {extrait}")
+        if "DÉTERMINER PAR LE MÉDECIN]" in t or "déterminer par le médecin]" in t:
+            res.append("ITT manquante : sa durée est indispensable au certificat initial")
+        elif t.startswith("Je soussigné") and re.search(r"examiné le [^\s,]+ à \[[^\]]*compl", t, re.I):
+            res.append("Heure de l'examen : mention obligatoire du certificat initial")
+        if section == "Constatations médicales":
+            vu_constat = True
+            if not re.match(r"^-?\s*\[[^\]]*\]\.?$", t):
+                constat_remplies = True
+    if vu_constat and not constat_remplies:
+        res.append("Aucune constatation médicale : le certificat ne décrit aucun examen ni lésion")
     return res
 
 

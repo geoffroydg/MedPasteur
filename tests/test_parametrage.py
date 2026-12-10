@@ -48,3 +48,17 @@ def base(**k):
 def test_erreurs_lisibles(p, msg):
     with pytest.raises(ErreurParametrage, match=msg):
         valider(p)
+
+
+def test_migration_v1_vers_v2(tmp_path, monkeypatch):
+    """Un paramétrage de la v0.1 reçoit la nouvelle liste de documents, garde ses raccourcis."""
+    from medpasteur.parametrage import migrer
+    ancien = {"version": 1, "raccourcis": {"menu_clavier": "F9"},
+              "documents": [{"balise": "BIOLOGIE"}, {"balise": "ARRET"}]}
+    chemin = tmp_path / "parametrage.json"
+    p = migrer(ancien, chemin)
+    balises = [d["balise"] for d in p["documents"]]
+    assert "OBSERVATION" in balises and "BIOLOGIE" not in balises
+    assert p["raccourcis"]["menu_clavier"] == "F9" and p["nom_medecin"] == ""
+    assert json.loads(chemin.read_text(encoding="utf-8"))["version"] == p["version"]
+    assert migrer(p, None) is p

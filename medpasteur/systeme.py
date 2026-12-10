@@ -85,14 +85,20 @@ if WIN:
         pyperclip.copy(texte)
 
 elif MAC:
+    import Quartz
     from AppKit import NSPasteboard, NSPasteboardTypeString, NSWorkspace
+
+    try:
+        from ApplicationServices import AXIsProcessTrustedWithOptions, kAXTrustedCheckOptionPrompt
+    except ImportError:  # pragma: no cover
+        AXIsProcessTrustedWithOptions = None
 
     def app_active():
         app = NSWorkspace.sharedWorkspace().frontmostApplication()
         if app is None:
             return None, ""
         url = app.executableURL()
-        return app, (url.lastPathComponent() if url else app.localizedName() or "")
+        return app, str(url.lastPathComponent() if url else app.localizedName() or "")
 
     def activer(app) -> None:
         if app is not None:
@@ -106,6 +112,26 @@ elif MAC:
         pb.setString_forType_("", "org.nspasteboard.ConcealedType")
         pb.setString_forType_("", "org.nspasteboard.TransientType")
 
+    def accessibilite_ok(demander: bool = False) -> bool:
+        """Sans l'autorisation « Accessibilité », macOS jette les frappes simulées
+        sans erreur : rien ne se colle."""
+        if AXIsProcessTrustedWithOptions is None:
+            return True
+        return bool(AXIsProcessTrustedWithOptions({kAXTrustedCheckOptionPrompt: demander}))
+
+    def _cmd_v() -> None:
+        # Touche V physique (code 9, même place en AZERTY et QWERTY) + Commande
+        src = Quartz.CGEventSourceCreate(Quartz.kCGEventSourceStateHIDSystemState)
+        for appui in (True, False):
+            ev = Quartz.CGEventCreateKeyboardEvent(src, 9, appui)
+            Quartz.CGEventSetFlags(ev, Quartz.kCGEventFlagMaskCommand)
+            Quartz.CGEventPost(Quartz.kCGHIDEventTap, ev)
+            time.sleep(0.03)
+
+    def ouvrir_reglages_accessibilite() -> None:
+        import subprocess
+        subprocess.Popen(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"])
+
 else:  # Linux : usage de développement
     def app_active():
         return None, ""
@@ -115,6 +141,13 @@ else:  # Linux : usage de développement
 
     def copier(texte: str) -> None:
         pyperclip.copy(texte)
+
+if not MAC:
+    def accessibilite_ok(demander: bool = False) -> bool:
+        return True
+
+    def ouvrir_reglages_accessibilite() -> None:
+        pass
 
 
 def lire() -> str:
@@ -155,7 +188,20 @@ def appuyer(r: Raccourci, delai: float = 0.03) -> None:
 
 def coller() -> None:
     """Ctrl+V (Windows) ou Cmd+V (Mac)."""
-    appuyer(Raccourci(frozenset({"cmd" if MAC else "ctrl"}), touche="v"))
+    if MAC:
+        _cmd_v()
+    else:
+        appuyer(Raccourci(frozenset({"ctrl"}), touche="v"))
+
+
+def attendre_premier_plan(nom: str, delai: float = 1.5) -> bool:
+    """Attend que le logiciel `nom` revienne au premier plan (après le menu)."""
+    debut = time.time()
+    while time.time() - debut < delai:
+        if app_active()[1] == nom:
+            return True
+        time.sleep(0.05)
+    return False
 
 
 def relacher_modificateurs() -> None:

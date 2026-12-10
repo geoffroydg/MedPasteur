@@ -134,7 +134,25 @@ def charger(chemin: Path | None = None) -> tuple[dict, Path]:
             chemin.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(fourni, chemin)
     with open(chemin, encoding="utf-8-sig") as f:
-        return valider(json.load(f)), chemin
+        p = json.load(f)
+    p = migrer(p, chemin if chemin == dossier_reglages() / "parametrage.json" else None)
+    return valider(p), chemin
+
+
+def migrer(p: dict, chemin: Path | None) -> dict:
+    """Nouvelle version du paramétrage fourni : la liste des documents (liée au
+    prompt fourni) est mise à jour ; raccourcis et réglages du poste conservés."""
+    with open(dossier_donnees() / "parametrage.json", encoding="utf-8-sig") as f:
+        fourni = json.load(f)
+    if int(p.get("version", 1)) >= int(fourni.get("version", 1)):
+        return p
+    p["documents"] = fourni["documents"]
+    p["version"] = fourni["version"]
+    for k, v in fourni.items():
+        p.setdefault(k, v)
+    if chemin is not None:
+        chemin.write_text(json.dumps(p, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return p
 
 
 def chemin_prompt(p: dict) -> Path:
@@ -142,3 +160,15 @@ def chemin_prompt(p: dict) -> Path:
     nom = p.get("prompt", "prompt_heidi.txt")
     perso = dossier_reglages() / nom
     return perso if perso.exists() else dossier_donnees() / nom
+
+
+def enregistrer_valeur(chemin: Path, cle: str, valeur) -> None:
+    """Modifie une valeur du paramétrage de l'utilisateur (le reste est conservé)."""
+    with open(chemin, encoding="utf-8-sig") as f:
+        p = json.load(f)
+    p[cle] = valeur
+    valider(p)
+    tmp = chemin.with_suffix(".tmp")
+    tmp.write_text(json.dumps(p, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, chemin)
+

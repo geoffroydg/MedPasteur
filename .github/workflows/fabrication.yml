@@ -41,15 +41,31 @@ jobs:
         run: pip install -r requirements.txt pyinstaller==6.16.0
 
       - name: Vérifier que l'application se charge
-        run: python -c "import medpasteur.appli, medpasteur.systeme; print('ok')"
+        run: python -c "import medpasteur.appli, medpasteur.systeme, medpasteur.icone_fond; print('ok')"
 
-      - name: Fabriquer
+      - name: Fabriquer (Windows)
+        if: runner.os == 'Windows'
         run: >
-          pyinstaller --noconfirm --windowed --name "MedPasteur"
+          pyinstaller --noconfirm --windowed --onefile --name "MedPasteur"
+          --icon medpasteur/donnees/images/icone.ico
           --add-data "medpasteur/donnees:medpasteur/donnees"
-          --collect-submodules pynput
-          ${{ runner.os == 'Windows' && '--onefile' || '--osx-bundle-identifier fr.medpasteur.app' }}
+          --collect-submodules pynput --collect-submodules pystray
           lancer.py
+
+      - name: Fabriquer (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          pyinstaller --noconfirm --windowed --name "MedPasteur" \
+            --icon medpasteur/donnees/images/icone.icns \
+            --osx-bundle-identifier fr.medpasteur.app \
+            --add-data "medpasteur/donnees:medpasteur/donnees" \
+            --collect-submodules pynput \
+            lancer.py
+          # Tâche de fond : pas d'icône dans le Dock, seulement dans la barre des menus
+          /usr/libexec/PlistBuddy -c "Add :LSUIElement bool true" "dist/MedPasteur.app/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c "Add :NSHumanReadableCopyright string 'Dr Geoffroy Dagher'" "dist/MedPasteur.app/Contents/Info.plist"
+          codesign --force --deep --sign - "dist/MedPasteur.app"
+          codesign --verify --deep "dist/MedPasteur.app"
 
       - name: Zip (Windows)
         if: runner.os == 'Windows'

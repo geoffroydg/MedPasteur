@@ -1,25 +1,32 @@
 {
   "_lisezmoi": "Paramétrage de MedPasteur. Voir README.md. Après modification : bouton « Recharger le paramétrage ».",
-  "version": 1,
+  "version": 2,
+  "nom_medecin": "",
   "raccourcis": {
     "menu_clavier": "Ctrl+Alt+H",
     "menu_souris": "Maj+Clic molette"
   },
   "collage_automatique": true,
   "garder_mise_en_forme": false,
-  "applications_ignorees": ["DrSanteDesktop.exe", "DrSanteDesktop"],
+  "applications_ignorees": [
+    "DrSanteDesktop.exe",
+    "DrSanteDesktop"
+  ],
   "applications_autorisees": [],
   "prompt": "prompt_heidi.txt",
   "options_prompt": {},
   "documents": [
-    { "balise": "OBSERVATION", "libelle": "Observation de consultation" },
+    { "balise": "OBSERVATION", "libelle": "Observation (anamnèse, examen, diagnostic, synthèse)" },
     { "balise": "COURRIER", "libelle": "Courrier", "ligne_repere": true },
-    { "balise": "ORDONNANCE", "libelle": "Ordonnance", "ligne_repere": true },
-    { "balise": "KINE", "libelle": "Kinésithérapie", "ligne_repere": true },
-    { "balise": "INFIRMIER", "libelle": "Soins infirmiers", "ligne_repere": true },
-    { "balise": "BIOLOGIE", "libelle": "Biologie", "ligne_repere": true },
-    { "balise": "IMAGERIE", "libelle": "Imagerie", "ligne_repere": true },
+    { "balise": "KINE", "libelle": "Kiné", "titre": true },
+    { "balise": "INFIRMIER", "libelle": "Soins infirmiers", "titre": true },
+    { "balise": "ORTHOPHONIE", "libelle": "Orthophonie", "titre": true },
+    { "balise": "PODOLOGIE", "libelle": "Podologie", "titre": true },
+    { "balise": "ORTHOPTIE", "libelle": "Orthoptie", "titre": true },
+    { "balise": "MATERIEL", "libelle": "Matériel médical", "titre": true },
+    { "balise": "APA", "libelle": "Activité physique adaptée", "titre": true },
+    { "balise": "PSY", "libelle": "Psychologue (Mon soutien psy)" },
     { "balise": "CERTIFICAT", "libelle": "Certificat", "ligne_repere": true },
-    { "balise": "ARRET", "libelle": "Arrêt de travail (motif)", "ligne_repere": false }
+    { "balise": "IMAGERIE", "libelle": "Imagerie", "ligne_repere": true, "titre": true }
   ]
 }
