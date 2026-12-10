@@ -2,7 +2,7 @@
 
 Petit logiciel **Windows et Mac** qui fait le lien entre **Heidi** (transcription de consultation) et **n'importe quel logiciel médical** (ou traitement de texte, messagerie sécurisée...).
 
-1. **Copier le prompt Heidi** : un modèle de prompt qui fait rédiger à Heidi chaque document entre deux balises (`[COURRIER]…[FIN_COURRIER]`, `[ORDONNANCE]`, `[CERTIFICAT]`...), avec la règle absolue « ne jamais inventer ».
+1. **Copier le prompt Heidi** : le prompt de Dr Santé outils, adapté à tout logiciel. Heidi rédige un bloc **Observation** (anamnèse, examen, diagnostic, synthèse, motif par motif) puis chaque document entre deux balises : courriers, kiné, soins infirmiers, orthophonie, orthoptie, podologie, matériel, activité physique adaptée, psychologue, certificats, imagerie. Mêmes règles que Dr Santé outils (NGAP kiné et infirmier, certificats, jamais de biologie ni de médicaments), avec la règle absolue « ne jamais inventer ».
 2. **Menu de collage** : après avoir copié la synthèse Heidi, **Ctrl+Alt+H** (ou **Maj+clic molette**) ouvre un menu sous la souris avec tous les documents trouvés. Un clic colle le document choisi à l'endroit du curseur. Les documents déjà collés sont cochés ; la synthèse complète reste dans le presse-papiers pour coller le suivant.
 
 Logiciel indépendant de **Dr Santé outils** (qui reste l'outil dédié à Dr Santé). Les deux peuvent tourner ensemble : dans Dr Santé, Maj+clic molette reste à Dr Santé outils (`applications_ignorees`).
@@ -11,20 +11,24 @@ Logiciel indépendant de **Dr Santé outils** (qui reste l'outil dédié à Dr S
 
 **Windows** : télécharger `MedPasteur-Windows.zip` (onglet *Releases* du dépôt), le décompresser, double-cliquer sur `MedPasteur.exe`. Si Windows affiche « Windows a protégé votre ordinateur » : **Informations complémentaires** → **Exécuter quand même**. Si votre logiciel médical tourne en mode administrateur, lancez MedPasteur de la même façon (clic droit → *Exécuter en tant qu'administrateur*).
 
-**Mac** : télécharger `MedPasteur-Mac.zip`, double-cliquer pour le décompresser, glisser `MedPasteur` dans *Applications*. Premier lancement : **clic droit → Ouvrir → Ouvrir** (application non signée). Puis, une seule fois : *Réglages Système → Confidentialité et sécurité → Accessibilité* : activer « MedPasteur », et pareil dans *Surveillance de l'entrée*. Quitter et relancer.
+**Mac** : télécharger `MedPasteur-Mac.zip`, double-cliquer pour le décompresser, glisser `MedPasteur` dans *Applications*. Premier lancement : **clic droit → Ouvrir → Ouvrir** (application non signée). Puis *Réglages Système → Confidentialité et sécurité* : activer « MedPasteur » dans **Accessibilité** (sans cela, macOS bloque le collage) et dans **Surveillance de l'entrée** (raccourcis). Après une mise à jour, macOS peut l'ignorer : retirer MedPasteur de la liste (bouton −), le rajouter (bouton +), puis quitter et relancer. La fenêtre de MedPasteur indique si le collage est autorisé.
+
+**Tâche de fond** : fermer la fenêtre ne quitte pas MedPasteur. Il reste actif (icône près de l'horloge sur Windows, dans la barre des menus en haut de l'écran sur Mac) : clic sur l'icône pour rouvrir la fenêtre, copier le prompt ou quitter.
 
 ## Au quotidien
 
-1. Une fois : bouton **Copier le prompt Heidi**, puis dans Heidi : votre modèle → tout sélectionner → coller → enregistrer.
+1. Une fois : bouton **Copier le prompt Heidi**, puis dans Heidi : votre modèle → tout sélectionner → coller → enregistrer. Indiquer aussi votre nom dans « Signature des documents » (il remplace `{MEDECIN}` dans les courriers et certificats).
 2. Après chaque consultation : copier la synthèse Heidi, cliquer dans votre logiciel à l'endroit voulu, **Ctrl+Alt+H** (ou **Maj+clic molette**), choisir le document.
-3. Une mention `[À COMPLÉTER : …]` (élément obligatoire non dit en consultation) déclenche une alerte après le collage.
+3. Le document collé reste aussi dans le presse-papiers (secours : Ctrl+V / Cmd+V) ; MedPasteur garde la synthèse en mémoire pour le document suivant.
+4. Une mention `[À COMPLÉTER : …]` (élément obligatoire non dit en consultation) déclenche une alerte après le collage.
 
 ## Paramétrer (sans programmer)
 
 Bouton **Ouvrir le dossier des réglages**, puis modifier `parametrage.json` (bouton **Recharger le paramétrage** ensuite) :
 
 - `raccourcis` : `menu_clavier` (ex. `Ctrl+Alt+H`, `Cmd+Maj+V`, `F9`) et `menu_souris` (ex. `Maj+Clic molette`, `Ctrl+Bouton latéral 1` ; boutons latéraux sur Windows seulement). Laisser `""` pour désactiver.
-- `documents` : la liste des balises reconnues, dans l'ordre du menu. `libelle` = nom dans le menu ; `ligne_repere: true` = la 1re ligne du document (ex. CARDIOLOGIE) s'affiche dans le menu et n'est pas collée. **Nouveau document = une ligne ici + le même modèle dans le prompt.**
+- `documents` : la liste des balises reconnues, dans l'ordre du menu. `libelle` = nom dans le menu ; `ligne_repere: true` = la 1re ligne du document (ex. CARDIOLOGIE) s'affiche dans le menu et n'est pas collée ; `titre: true` = les lignes `SOUS-CATÉGORIE :` et `TITRE :` ne sont pas collées, le titre nomme le document dans le menu. **Nouveau document = une ligne ici + le même modèle dans le prompt.**
+- `nom_medecin` : nom écrit à la place de `{MEDECIN}` (réglable dans la fenêtre).
 - `etapes` (facultatif, par document) : remplir plusieurs champs, ex. `[{"coller": "$texte"}, {"touche": "Tab", "fois": 3}, {"coller": "Texte fixe"}]`.
 - `collage_automatique` : `false` = le document est seulement copié (vous collez vous-même).
 - `garder_mise_en_forme` : `true` = garder `**gras**` (logiciels qui l'interprètent).
