@@ -1,0 +1,78 @@
+# Tests à chaque modification ; fabrique « MedPasteur » pour Windows (.exe)
+# et Mac (.app dans un zip). Sur main : publication dans la release « derniere ».
+name: Fabrication
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pytest
+      - run: python -m pytest -q
+
+  application:
+    needs: tests
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            nom: MedPasteur-Windows.zip
+          - os: macos-latest
+            nom: MedPasteur-Mac.zip
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Dépendances
+        run: pip install -r requirements.txt pyinstaller==6.16.0
+
+      - name: Vérifier que l'application se charge
+        run: python -c "import medpasteur.appli, medpasteur.systeme; print('ok')"
+
+      - name: Fabriquer
+        run: >
+          pyinstaller --noconfirm --windowed --name "MedPasteur"
+          --add-data "medpasteur/donnees:medpasteur/donnees"
+          --collect-submodules pynput
+          ${{ runner.os == 'Windows' && '--onefile' || '--osx-bundle-identifier fr.medpasteur.app' }}
+          lancer.py
+
+      - name: Zip (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force paquet | Out-Null
+          Copy-Item "dist\MedPasteur.exe", README.md paquet
+          Compress-Archive -Path paquet\* -DestinationPath ${{ matrix.nom }} -Force
+
+      - name: Zip (Mac)
+        if: runner.os == 'macOS'
+        run: ditto -c -k --keepParent "dist/MedPasteur.app" ${{ matrix.nom }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.nom }}
+          path: ${{ matrix.nom }}
+
+      - name: Publier (main)
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view derniere > /dev/null 2>&1 || gh release create derniere --title "MedPasteur" --notes "Windows : MedPasteur-Windows.zip. Mac : MedPasteur-Mac.zip. Voir README."
+          gh release upload derniere "${{ matrix.nom }}" --clobber
