@@ -1,0 +1,21 @@
+﻿MedPasteur PORTABLE pour Windows
+Sans installation, sans droits administrateur. Réglages gardés sur la clé USB.
+
+PRÉPARER LA CLÉ (une seule fois)
+1. Clic droit sur MedPasteur-Portable-Windows.zip > « Extraire tout... ».
+2. Copiez le dossier « MedPasteur-Portable » sur votre clé USB.
+   N'ouvrez pas le logiciel depuis l'intérieur du fichier .zip.
+
+SUR L'ORDINATEUR DU CABINET
+1. Ouvrez la clé, puis le dossier « MedPasteur-Portable ».
+2. Double-cliquez sur « MedPasteur ».
+3. Si Windows affiche « Windows a protégé votre ordinateur » : cliquez sur
+   « Informations complémentaires », puis sur « Exécuter quand même ».
+4. Si « Un autre MedPasteur est déjà ouvert » s'affiche : cliquez sur « Oui ».
+
+AVANT DE PARTIR
+1. Clic droit sur l'icône MedPasteur près de l'horloge (flèche ^ si elle est
+   masquée) > « Quitter ».
+2. Retirez la clé avec « Retirer le périphérique en toute sécurité ».
+
+Gardez portable.txt et le dossier « reglages » à côté de MedPasteur.

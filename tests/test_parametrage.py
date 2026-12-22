@@ -62,3 +62,15 @@ def test_migration_v1_vers_v2(tmp_path, monkeypatch):
     assert p["raccourcis"]["menu_clavier"] == "F9" and p["nom_medecin"] == ""
     assert json.loads(chemin.read_text(encoding="utf-8"))["version"] == p["version"]
     assert migrer(p, None) is p
+
+
+def test_migration_v3_garde_les_reglages(tmp_path):
+    from medpasteur.parametrage import migrer
+    ancien = {"version": 3, "nom_medecin": "Docteur DUPONT Jean", "raccourcis": {"menu_clavier": "F9", "menu_souris": ""},
+              "collage_automatique": False, "garder_mise_en_forme": True, "applications_autorisees": ["Weda.exe"],
+              "mise_a_jour_prompt": False, "documents": [{"balise": "OBSERVATION", "libelle": "Ancien"}]}
+    garde = {k: v for k, v in ancien.items() if k not in ("version", "documents")}
+    p = migrer(dict(ancien), tmp_path / "parametrage.json")
+    assert {k: p[k] for k in garde} == garde
+    assert p["version"] == 5 and p["documents"][0]["groupe"] == "Consultation"
+    assert p["mise_en_forme"] == "auto" and p["duree_memoire_minutes"] == 15

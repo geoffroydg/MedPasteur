@@ -1,0 +1,2 @@
+Ce fichier active la version portable : les réglages sont enregistrés dans le
+dossier « reglages », à côté de MedPasteur. Ne le supprimez pas.

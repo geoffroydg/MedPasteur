@@ -2,6 +2,7 @@
 presse-papiers « privé », envoi de touches."""
 from __future__ import annotations
 
+import os
 import sys
 import time
 
@@ -68,8 +69,9 @@ if WIN:
         _k32.GlobalUnlock(h)
         return h
 
-    def copier(texte: str) -> None:
-        """Texte exclu de l'historique Windows (Win+V) et du cloud Microsoft."""
+    def copier(texte: str, html: str | None = None, rtf: str | None = None) -> None:
+        """Texte brut seul (html et rtf ignorés), exclu de l'historique
+        Windows (Win+V) et du cloud Microsoft."""
         for _ in range(10):
             if _u32.OpenClipboard(None):
                 try:
@@ -85,13 +87,36 @@ if WIN:
         pyperclip.copy(texte)
 
 elif MAC:
+    import contextlib
+
     import Quartz
-    from AppKit import NSPasteboard, NSPasteboardTypeString, NSWorkspace
+    from AppKit import (NSPasteboard, NSPasteboardTypeHTML, NSPasteboardTypeRTF,
+                        NSPasteboardTypeString, NSWorkspace)
 
     try:
         from ApplicationServices import AXIsProcessTrustedWithOptions, kAXTrustedCheckOptionPrompt
     except ImportError:  # pragma: no cover
         AXIsProcessTrustedWithOptions = None
+
+    def _securiser_pynput() -> None:
+        """PIÈGE (Mac) : pynput interroge la disposition du clavier et la touche
+        Verr. Maj. depuis son propre fil ; macOS l'interdit hors du fil principal et
+        ferme brutalement le logiciel. La disposition est donc lue ici, une fois, et
+        les événements « système » (non utilisés) ne sont plus demandés."""
+        from pynput.keyboard import Listener, _darwin
+        with _darwin.keycode_context() as disposition:
+            pass
+
+        @contextlib.contextmanager
+        def contexte():
+            yield disposition
+        _darwin.keycode_context = contexte
+        Listener._EVENTS &= ~Quartz.CGEventMaskBit(_darwin.NSSystemDefined)
+
+    try:
+        _securiser_pynput()
+    except Exception as e:  # autre version de pynput : fonctionnement d'origine
+        print("pynput non adapté :", e, file=sys.stderr)
 
     def app_active():
         app = NSWorkspace.sharedWorkspace().frontmostApplication()
@@ -104,10 +129,16 @@ elif MAC:
         if app is not None:
             app.activateWithOptions_(1 << 1)  # NSApplicationActivateIgnoringOtherApps
 
-    def copier(texte: str) -> None:
-        """Texte marqué « confidentiel » : ignoré des gestionnaires d'historique."""
+    def copier(texte: str, html: str | None = None, rtf: str | None = None) -> None:
+        """Texte marqué « confidentiel » : ignoré des gestionnaires d'historique.
+        html / rtf : versions mises en forme, en plus du texte brut."""
         pb = NSPasteboard.generalPasteboard()
-        pb.clearContents()
+        pb.prepareForNewContentsWithOptions_(1)  # NSPasteboardContentsCurrentHostOnly : pas d'envoi à l'iPhone/iPad
+        # Du plus riche au plus simple : le logiciel prend ce qu'il sait lire
+        if rtf:
+            pb.setData_forType_(rtf.encode("ascii"), NSPasteboardTypeRTF)
+        if html:
+            pb.setData_forType_(html.encode("utf-8"), NSPasteboardTypeHTML)
         pb.setString_forType_(texte, NSPasteboardTypeString)
         pb.setString_forType_("", "org.nspasteboard.ConcealedType")
         pb.setString_forType_("", "org.nspasteboard.TransientType")
@@ -132,14 +163,37 @@ elif MAC:
         import subprocess
         subprocess.Popen(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"])
 
-else:  # Linux : usage de développement
+else:  # Linux (session X11 ; paquets « xclip », « x11-utils », « xdotool »)
+    import shutil
+    import subprocess
+
+    # PyInstaller impose ses bibliothèques aux programmes lancés (xclip, xprop...) : on rétablit celles du système
+    if getattr(sys, "frozen", False):
+        origine = os.environ.get("LD_LIBRARY_PATH_ORIG")
+        if origine:
+            os.environ["LD_LIBRARY_PATH"] = origine
+        else:
+            os.environ.pop("LD_LIBRARY_PATH", None)
+
+    def _commande(*args) -> str:
+        try:
+            return subprocess.run(args, capture_output=True, text=True, timeout=2).stdout
+        except (OSError, subprocess.SubprocessError):
+            return ""
+
     def app_active():
-        return None, ""
+        """(identifiant de fenêtre, classe) ; ("", "") si « xprop » est absent."""
+        ident = _commande("xprop", "-root", "_NET_ACTIVE_WINDOW").split()
+        if not ident or not ident[-1].startswith("0x"):
+            return None, ""
+        classe = _commande("xprop", "-id", ident[-1], "WM_CLASS").split('"')
+        return ident[-1], classe[-2] if len(classe) > 2 else ""
 
     def activer(app) -> None:
-        pass
+        if app and shutil.which("xdotool"):
+            _commande("xdotool", "windowactivate", "--sync", app)
 
-    def copier(texte: str) -> None:
+    def copier(texte: str, html: str | None = None, rtf: str | None = None) -> None:
         pyperclip.copy(texte)
 
 if not MAC:
@@ -148,6 +202,19 @@ if not MAC:
 
     def ouvrir_reglages_accessibilite() -> None:
         pass
+
+
+def autohotkey_actif() -> bool:
+    """Vrai si AutoHotkey tourne (il collerait en même temps que le mode secours)."""
+    if not WIN:
+        return False
+    import subprocess
+    try:
+        liste = subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True, errors="replace",
+                               timeout=5, creationflags=0x08000000).stdout.lower()  # sans fenêtre noire
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return '"autohotkey' in liste or '"drsante.exe"' in liste
 
 
 def lire() -> str:

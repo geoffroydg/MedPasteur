@@ -1,5 +1,6 @@
-# Tests à chaque modification ; fabrique « MedPasteur » pour Windows (.exe)
-# et Mac (.app dans un zip). Sur main : publication dans la release « derniere ».
+# Tests à chaque modification ; fabrique « MedPasteur » pour Windows (zip,
+# portable, installeur) et Mac (zip, portable, dmg).
+# Sur main : publication dans la release « derniere ».
 name: Fabrication
 
 on:
@@ -29,8 +30,12 @@ jobs:
         include:
           - os: windows-latest
             nom: MedPasteur-Windows.zip
+            portable: MedPasteur-Portable-Windows.zip
+            installation: MedPasteur-Installation.exe
           - os: macos-latest
             nom: MedPasteur-Mac.zip
+            portable: MedPasteur-Portable-Mac.zip
+            installation: MedPasteur-Mac.dmg
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -41,7 +46,7 @@ jobs:
         run: pip install -r requirements.txt pyinstaller==6.16.0
 
       - name: Vérifier que l'application se charge
-        run: python -c "import medpasteur.appli, medpasteur.systeme, medpasteur.icone_fond; print('ok')"
+        run: python -c "import medpasteur.appli, medpasteur.instance, medpasteur.demarrage, medpasteur.systeme, medpasteur.icone_fond; print('ok')"
 
       - name: Fabriquer (Windows)
         if: runner.os == 'Windows'
@@ -79,10 +84,66 @@ jobs:
         if: runner.os == 'macOS'
         run: ditto -c -k --keepParent "dist/MedPasteur.app" ${{ matrix.nom }}
 
+      - name: Portable (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force MedPasteur-Portable | Out-Null
+          Copy-Item "dist\MedPasteur.exe", "installeur\portable.txt" MedPasteur-Portable
+          Copy-Item "installeur\LISEZMOI-Windows.txt" MedPasteur-Portable\LISEZMOI.txt
+          Compress-Archive -Path MedPasteur-Portable -DestinationPath ${{ matrix.portable }} -Force
+
+      - name: Installeur (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          function Trouver-ISCC {
+            Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*\ISCC.exe", "$env:ProgramFiles\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          }
+          $iscc = Trouver-ISCC
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = Trouver-ISCC
+          }
+          if (-not $iscc) { throw "Inno Setup introuvable" }
+          $version = python -c "import medpasteur; print(medpasteur.__version__)"
+          & $iscc.FullName "/DVersion=$version" installeur\medpasteur.iss
+          if ($LASTEXITCODE -ne 0) { throw "Échec de l'installeur" }
+
+      - name: Portable et image disque (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir MedPasteur-Portable
+          ditto "dist/MedPasteur.app" "MedPasteur-Portable/MedPasteur.app"
+          cp installeur/portable.txt MedPasteur-Portable/
+          cp installeur/LISEZMOI-Mac.txt MedPasteur-Portable/LISEZMOI.txt
+          ditto -c -k --keepParent MedPasteur-Portable ${{ matrix.portable }}
+          mkdir image
+          ditto "dist/MedPasteur.app" "image/MedPasteur.app"
+          ln -s /Applications image/Applications
+          # hdiutil échoue parfois (« Resource busy ») sur les machines GitHub
+          for essai in 1 2 3; do
+            hdiutil create -volname MedPasteur -srcfolder image -ov -format UDZO ${{ matrix.installation }} && break
+            sleep 10
+          done
+          test -f ${{ matrix.installation }}
+
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.nom }}
           path: ${{ matrix.nom }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.portable }}
+          path: ${{ matrix.portable }}
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.installation }}
+          path: ${{ matrix.installation }}
+          if-no-files-found: error
 
       - name: Publier (main)
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -90,5 +151,49 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view derniere > /dev/null 2>&1 || gh release create derniere --title "MedPasteur" --notes "Windows : MedPasteur-Windows.zip. Mac : MedPasteur-Mac.zip. Voir README."
-          gh release upload derniere "${{ matrix.nom }}" --clobber
+          gh release view derniere > /dev/null 2>&1 || gh release create derniere --title "MedPasteur" --notes "Windows : MedPasteur-Installation.exe (ou MedPasteur-Windows.zip). Mac : MedPasteur-Mac.dmg (ou MedPasteur-Mac.zip). Clé USB : versions Portable. Voir README." || gh release view derniere > /dev/null
+          gh release upload derniere "${{ matrix.nom }}" "${{ matrix.portable }}" "${{ matrix.installation }}" --clobber
+
+  # Linux (session X11) : une archive installable et une portable
+  linux:
+    needs: tests
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Dépendances
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xclip x11-utils xdotool tk8.6
+          pip install -r requirements.txt pyinstaller==6.16.0
+      - name: Fabriquer
+        run: |
+          # Écran virtuel : sans lui, pynput ne se charge pas et PyInstaller l'oublie
+          Xvfb :99 & export DISPLAY=:99
+          sleep 3
+          pyinstaller --noconfirm --windowed --onefile --name "MedPasteur" \
+            --add-data "medpasteur/donnees:medpasteur/donnees" \
+            --collect-submodules pynput \
+            lancer.py
+          # Le logiciel fabriqué doit rester ouvert (124 = arrêté par timeout)
+          code=0
+          timeout 15 dist/MedPasteur --cache || code=$?
+          test "$code" -eq 124
+          mkdir -p paquet/MedPasteur portable/MedPasteur
+          cp dist/MedPasteur installeur/LISEZMOI-Linux.txt README.md paquet/MedPasteur/
+          cp dist/MedPasteur installeur/LISEZMOI-Linux.txt installeur/portable.txt portable/MedPasteur/
+          tar -czf MedPasteur-Linux.tar.gz -C paquet MedPasteur
+          tar -czf MedPasteur-Portable-Linux.tar.gz -C portable MedPasteur
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MedPasteur-Linux
+          path: MedPasteur*.tar.gz
+      - name: Publier (main)
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view derniere > /dev/null 2>&1 || gh release create derniere --title "MedPasteur" --notes "Voir README." || gh release view derniere > /dev/null
+          gh release upload derniere MedPasteur*.tar.gz --clobber

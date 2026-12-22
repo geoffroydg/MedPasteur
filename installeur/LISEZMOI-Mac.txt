@@ -1,0 +1,34 @@
+﻿MedPasteur PORTABLE pour Mac
+Sans installation. Réglages gardés sur la clé USB.
+Mac à puce Apple (M1 ou plus récent) seulement.
+
+PRÉPARER LA CLÉ (une seule fois)
+1. Double-cliquez sur MedPasteur-Portable-Mac.zip.
+2. Glissez le dossier « MedPasteur-Portable » sur votre clé USB.
+
+SUR LE MAC DU CABINET
+1. Ouvrez la clé, puis le dossier « MedPasteur-Portable ».
+2. Glissez « MedPasteur » (seul) sur le Bureau, puis remettez-le dans le même
+   dossier de la clé. Sans ce geste, macOS peut ignorer la version portable.
+3. Double-cliquez sur « MedPasteur ».
+4. Si macOS refuse de l'ouvrir : fermez le message, puis menu Pomme > Réglages
+   Système > Confidentialité et sécurité, descendez jusqu'à « Sécurité »,
+   cliquez sur « Ouvrir quand même » et confirmez.
+   (macOS 14 et antérieurs : clic droit sur MedPasteur > Ouvrir > Ouvrir.)
+5. Si « Un autre MedPasteur est déjà ouvert » s'affiche : cliquez sur « Oui ».
+6. Pour le collage automatique : Réglages Système > Confidentialité et
+   sécurité > « Accessibilité » puis « Surveillance de l'entrée » : activez
+   MedPasteur, puis quittez-le et relancez-le.
+
+Les étapes 4 et 6 peuvent demander le mot de passe administrateur du Mac :
+demandez-le à votre confrère à l'avance. Sans l'étape 6, le document choisi est
+seulement copié : collez-le avec Cmd+V.
+
+VÉRIFIER
+Après le premier lancement, un dossier « reglages » doit être apparu sur la clé,
+à côté de MedPasteur. Sinon, quittez MedPasteur et refaites l'étape 2 : le nom
+utilisé serait celui du médecin de ce Mac.
+
+AVANT DE PARTIR
+1. Icône MedPasteur en haut de l'écran > « Quitter ».
+2. Éjectez la clé.

@@ -1,0 +1,11 @@
+MedPasteur pour Linux (session X11 / Xorg ; Wayland non pris en charge)
+
+1. Une fois : ouvrez un terminal et copiez-collez :
+
+   sudo apt install xclip x11-utils xdotool
+
+2. Décompressez l'archive, puis double-cliquez sur « MedPasteur »
+   (s'il ne s'ouvre pas : clic droit > Propriétés > Autoriser l'exécution).
+
+Il n'y a pas d'icône près de l'horloge : fermer la fenêtre laisse MedPasteur actif,
+relancez-le pour la rouvrir. Pour l'arrêter : « Quitter » en bas de la fenêtre.
