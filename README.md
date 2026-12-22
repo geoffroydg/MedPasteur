@@ -22,6 +22,16 @@ Logiciel indépendant de **Dr Santé outils** (qui reste l'outil dédié à Dr S
 3. Le document collé reste aussi dans le presse-papiers (secours : Ctrl+V / Cmd+V) ; MedPasteur garde la synthèse en mémoire pour le document suivant.
 4. Une mention `[À COMPLÉTER : …]` (élément obligatoire non dit en consultation) déclenche une alerte après le collage.
 
+## Mise à jour automatique du prompt
+
+Au lancement puis toutes les heures, MedPasteur télécharge le prompt de Dr Santé outils (branche `main`, version validée) et l'adapte avec les règles de `medpasteur/donnees/adaptation.json`. Si le prompt a changé, une fenêtre demande de le recopier dans Heidi (Heidi ne peut pas être modifié automatiquement). Bouton **Vérifier les mises à jour** pour ne pas attendre.
+
+- **Modification faite dans Dr Santé outils** : reprise automatiquement, sur tous les postes.
+- **Modification faite dans MedPasteur, pour tous les postes** : `adaptation.json` sur `main` (liste `ajouts` : une consigne par ligne). Reprise automatiquement **seulement si le dépôt MedPasteur est public** ; tant qu'il est privé, elle arrive avec la prochaine version du logiciel.
+- **Modification propre à un poste** : bouton **Ajouter mes consignes au prompt…**, enregistrer, puis recopier le prompt.
+- Si Dr Santé outils est réorganisé au point que l'adaptation n'est plus sûre (ou sans internet), l'ancien prompt est conservé et la fenêtre l'indique.
+- Désactiver : `"mise_a_jour_prompt": false` dans `parametrage.json`.
+
 ## Paramétrer (sans programmer)
 
 Bouton **Ouvrir le dossier des réglages**, puis modifier `parametrage.json` (bouton **Recharger le paramétrage** ensuite) :
@@ -35,11 +45,11 @@ Bouton **Ouvrir le dossier des réglages**, puis modifier `parametrage.json` (bo
 - `applications_autorisees` : si la liste n'est pas vide, collage automatique seulement dans ces logiciels (ex. `["Weda.exe"]`), copie simple ailleurs.
 - `applications_ignorees` : logiciels où le raccourci souris ne fait rien.
 
-**Votre propre prompt** : placer un fichier `prompt_heidi.txt` dans le dossier des réglages : il remplace celui fourni. Blocs facultatifs : `#@NOM_DEBUT` … `#@NOM_FIN`, gardés si `"options_prompt": {"nom": true}`.
+**Votre propre prompt** : placer un fichier `prompt_heidi.txt` dans le dossier des réglages : il remplace celui fourni **et bloque la mise à jour automatique**. Blocs facultatifs : `#@NOM_DEBUT` … `#@NOM_FIN`, gardés si `"options_prompt": {"nom": true}`.
 
 ## Sécurité et confidentialité
 
-- Rien n'est enregistré ni envoyé sur internet : le logiciel lit le presse-papiers et colle, c'est tout.
+- Aucune donnée n'est envoyée sur internet et aucune synthèse n'est enregistrée. Le seul accès réseau télécharge le prompt depuis GitHub.
 - Le collage s'arrête si une autre fenêtre passe au premier plan (jamais de données patient collées au mauvais endroit).
 - Textes copiés exclus de l'historique du presse-papiers (Windows : Win+V et cloud ; Mac : marqués confidentiels).
 - Aucune donnée patient dans ce dépôt (exemples des tests fictifs).

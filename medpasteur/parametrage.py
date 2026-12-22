@@ -156,10 +156,13 @@ def migrer(p: dict, chemin: Path | None) -> dict:
 
 
 def chemin_prompt(p: dict) -> Path:
-    """Prompt de l'utilisateur s'il existe dans les réglages, sinon celui fourni."""
+    """Par priorité : prompt personnel des réglages, dernier prompt mis à jour
+    en ligne (voir maj_prompt), prompt fourni avec le logiciel."""
     nom = p.get("prompt", "prompt_heidi.txt")
-    perso = dossier_reglages() / nom
-    return perso if perso.exists() else dossier_donnees() / nom
+    for chemin in (dossier_reglages() / nom, dossier_reglages() / "prompt_synchronise.txt"):
+        if chemin.exists():
+            return chemin
+    return dossier_donnees() / nom
 
 
 def enregistrer_valeur(chemin: Path, cle: str, valeur) -> None:

@@ -1,6 +1,6 @@
 {
   "_lisezmoi": "Paramétrage de MedPasteur. Voir README.md. Après modification : bouton « Recharger le paramétrage ».",
-  "version": 2,
+  "version": 3,
   "nom_medecin": "",
   "raccourcis": {
     "menu_clavier": "Ctrl+Alt+H",
@@ -15,8 +15,9 @@
   "applications_autorisees": [],
   "prompt": "prompt_heidi.txt",
   "options_prompt": {},
+  "mise_a_jour_prompt": true,
   "documents": [
-    { "balise": "OBSERVATION", "libelle": "Observation (anamnèse, examen, diagnostic, synthèse)" },
+    { "balise": "OBSERVATION", "libelle": "Consultation (anamnèse, examen, diagnostic, synthèse)" },
     { "balise": "COURRIER", "libelle": "Courrier", "ligne_repere": true },
     { "balise": "KINE", "libelle": "Kiné", "titre": true },
     { "balise": "INFIRMIER", "libelle": "Soins infirmiers", "titre": true },

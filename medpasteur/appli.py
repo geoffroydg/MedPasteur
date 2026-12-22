@@ -1,6 +1,7 @@
 """Fenêtre MedPasteur, raccourcis globaux, menu de collage, tâche de fond."""
 from __future__ import annotations
 
+import json
 import os
 import queue
 import socket
@@ -13,12 +14,14 @@ from tkinter import messagebox
 
 from pynput import keyboard, mouse
 
-from . import __version__, extraction, icone_fond, systeme
+from . import __version__, adaptation, extraction, icone_fond, maj_prompt, systeme
 from .parametrage import (ErreurParametrage, analyser_raccourci, analyser_touche, charger, chemin_prompt,
                           dossier_donnees, dossier_reglages, enregistrer_valeur)
 
 TITRE = "MedPasteur"
 PORT = 47391  # une seule instance ; une 2e ouverture montre la fenêtre de la 1re
+CONSIGNES = "mes_consignes.txt"
+INTERVALLE_MAJ = 60 * 60 * 1000  # vérification du prompt : au lancement puis toutes les heures
 
 # Palette
 SARCELLE, SARCELLE_FONCE, BLEU = "#0d9488", "#0f766e", "#2563eb"
@@ -75,6 +78,9 @@ class Appli:
         self.chemin_param = None
         self._avaler_relache = False
         self.raccourci_souris = None
+        self._maj_en_cours = False
+        self._maj_erreur = ""
+        self._annonce = ""                  # dernière version du prompt signalée
         self.recharger(silencieux=True)
         self._construire()
         self.icone = icone_fond.installer(self.file, dossier_donnees() / "images")
@@ -84,6 +90,7 @@ class Appli:
             self.racine.createcommand("::tk::mac::ReopenApplication", self.montrer)
         threading.Thread(target=self._ecouter_instances, daemon=True).start()
         self.racine.after(50, self._vider_file)
+        self.racine.after(1500, self._maj_periodique)
 
     # ------------------------------------------------------------------ fenêtre
     def _carte(self, titre: str):
@@ -144,9 +151,18 @@ class Appli:
 
         # 2. Prompt Heidi
         c = self._carte("Prompt Heidi")
-        tk.Label(c, text="À coller une fois dans votre modèle Heidi (et après chaque mise à jour).",
-                 bg=CARTE, fg=DISCRET, font=police(10), wraplength=400, justify="left").pack(anchor="w", pady=(0, 8))
-        Bouton(c, "Copier le prompt Heidi", self.copier_prompt).pack(anchor="w")
+        tk.Label(c, text="À coller dans votre modèle Heidi, puis à recoller après chaque mise à jour.",
+                 bg=CARTE, fg=DISCRET, font=police(10), wraplength=400, justify="left").pack(anchor="w", pady=(0, 6))
+        self.etat_prompt = tk.Label(c, bg=CARTE, font=police(10, True), wraplength=400, justify="left")
+        self.etat_prompt.pack(anchor="w", pady=(0, 8))
+        ligne = tk.Frame(c, bg=CARTE)
+        ligne.pack(anchor="w")
+        Bouton(ligne, "Copier le prompt Heidi", self.copier_prompt).pack(side="left")
+        Bouton(ligne, "Vérifier les mises à jour", lambda: self.mettre_a_jour(manuel=True),
+               principal=False).pack(side="left", padx=(8, 0))
+        Bouton(c, "Ajouter mes consignes au prompt…", self.ouvrir_consignes,
+               principal=False).pack(anchor="w", pady=(8, 0))
+        self._afficher_etat()
 
         # 3. Médecin
         c = self._carte("Signature des documents")
@@ -181,6 +197,7 @@ class Appli:
         self.racine.attributes("-topmost", False)
 
     def montrer(self, *_) -> None:
+        self._afficher_etat()
         self.racine.deiconify()
         self.racine.lift()
         self.racine.focus_force()
@@ -217,6 +234,7 @@ class Appli:
             if not self.p:
                 sys.exit(1)
             return
+        self._ajouter_nouveaux_documents()
         self._ecouter()
         if not silencieux:
             self._construire()
@@ -288,7 +306,10 @@ class Appli:
     def _vider_file(self) -> None:
         try:
             while True:
-                action, _ = self.file.get_nowait()
+                action, valeur = self.file.get_nowait()
+                if action == "maj":
+                    self._maj_terminee(*valeur)
+                    continue
                 {"menu": self.menu_documents, "montrer": self.montrer, "prompt": self.copier_prompt,
                  "quitter": self.quitter}[action]()
         except queue.Empty:
@@ -403,18 +424,128 @@ class Appli:
             self.message("Document collé, mais un élément OBLIGATOIRE manque. Complétez-le AVANT de signer :\n\n- "
                          + "\n- ".join(manques), "Élément obligatoire manquant", alerte=True)
 
-    # ------------------------------------------------------------------ actions
+    # ------------------------------------------------------------------- prompt
+    def _texte_prompt(self) -> str:
+        texte = chemin_prompt(self.p).read_text(encoding="utf-8-sig")
+        texte = extraction.filtrer_prompt(texte, self.p.get("options_prompt", {}))
+        consignes = dossier_reglages() / CONSIGNES
+        if consignes.exists():
+            texte = adaptation.ajouter_consignes(texte, consignes.read_text(encoding="utf-8-sig"))
+        return texte.rstrip("\n")
+
+    def _prompt_copie(self) -> str:
+        try:
+            return (dossier_reglages() / ".prompt_copie").read_text(encoding="utf-8").strip()
+        except OSError:
+            return ""
+
     def copier_prompt(self) -> None:
         try:
-            chemin = chemin_prompt(self.p)
-            texte = extraction.filtrer_prompt(chemin.read_text(encoding="utf-8-sig"), self.p.get("options_prompt", {}))
+            texte = self._texte_prompt()
             systeme.copier(texte)
-        except OSError as e:
-            self.message(f"Prompt introuvable : {e}", alerte=True)
+        except (OSError, UnicodeError) as e:
+            self.message(f"Prompt illisible : {e}", alerte=True)
             return
+        try:
+            dossier_reglages().mkdir(parents=True, exist_ok=True)
+            (dossier_reglages() / ".prompt_copie").write_text(maj_prompt.empreinte(texte), encoding="utf-8")
+        except OSError:
+            pass
+        self._afficher_etat()
         self.message("Prompt Heidi copié.\n\nDans Heidi : ouvrez votre modèle, sélectionnez tout, collez, "
                      "puis enregistrez.")
 
+    def _afficher_etat(self) -> None:
+        if not hasattr(self, "etat_prompt"):
+            return
+        try:
+            a_jour = maj_prompt.empreinte(self._texte_prompt()) == self._prompt_copie()
+        except (OSError, UnicodeError):
+            a_jour = False
+        texte = "●  Prompt copié : à jour" if a_jour else "●  Prompt à copier dans Heidi"
+        if (dossier_reglages() / self.p.get("prompt", "prompt_heidi.txt")).exists():
+            texte += " (prompt personnel : mise à jour automatique sans effet)"
+        elif self._maj_erreur:
+            texte += f"\nMise à jour impossible : {self._maj_erreur}"
+        self.etat_prompt.config(text=texte, fg=VERT if a_jour and not self._maj_erreur else ORANGE)
+
+    def _maj_periodique(self) -> None:
+        if self.p.get("mise_a_jour_prompt", True):
+            self.mettre_a_jour()
+        self.racine.after(INTERVALLE_MAJ, self._maj_periodique)
+
+    def mettre_a_jour(self, manuel: bool = False) -> None:
+        """Téléchargement en arrière-plan : la fenêtre et les raccourcis restent libres."""
+        if self._maj_en_cours:
+            return
+        self._maj_en_cours = True
+        balises = [d["balise"] for d in self._documents_fournis()]
+
+        def travail():
+            erreur = ""
+            try:
+                maj_prompt.synchroniser(balises)
+            except adaptation.ErreurAdaptation as e:
+                erreur = f"Dr Santé outils a changé de structure ({e}). L'ancien prompt est conservé."
+            except (OSError, ValueError):
+                erreur = "pas de connexion à GitHub. L'ancien prompt est conservé."
+            self.file.put(("maj", (erreur, manuel)))
+
+        threading.Thread(target=travail, daemon=True).start()
+
+    def _maj_terminee(self, erreur: str, manuel: bool) -> None:
+        self._maj_en_cours = False
+        self._maj_erreur = erreur
+        self._ajouter_nouveaux_documents()
+        self._afficher_etat()
+        try:
+            version = maj_prompt.empreinte(self._texte_prompt())
+        except (OSError, UnicodeError):
+            return
+        copie = self._prompt_copie()
+        nouveau = copie and version != copie and version != self._annonce
+        if manuel and erreur:
+            self.message("Mise à jour impossible : " + erreur, alerte=True)
+        elif nouveau or (manuel and version != copie):
+            self._annonce = version
+            self.montrer()
+            self.message("Le prompt Heidi a changé.\n\nCliquez sur « Copier le prompt Heidi », puis remplacez "
+                         "tout le contenu de votre modèle dans Heidi.", "Prompt à recopier")
+        elif manuel:
+            self.message("Le prompt est à jour.")
+
+    def _documents_fournis(self) -> list:
+        with open(dossier_donnees() / "parametrage.json", encoding="utf-8-sig") as f:
+            return json.load(f)["documents"]
+
+    def _ajouter_nouveaux_documents(self) -> None:
+        """Un nouveau type de document apparu dans le prompt entre dans le menu."""
+        try:
+            prompt = chemin_prompt(self.p).read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeError):
+            return
+        connues = {d["balise"] for d in self.p["documents"]}
+        self.p["documents"] += [{"balise": b, "libelle": b.replace("_", " ").capitalize()}
+                                for b in adaptation.balises_du_prompt(prompt) if b not in connues]
+
+    def ouvrir_consignes(self) -> None:
+        chemin = dossier_reglages() / CONSIGNES
+        try:
+            if not chemin.exists():
+                chemin.parent.mkdir(parents=True, exist_ok=True)
+                chemin.write_text("# Écrivez vos consignes sous ces lignes (une par ligne), puis enregistrez.\n"
+                                  "# Les lignes commençant par # sont ignorées. Aucune donnée patient.\n",
+                                  encoding="utf-8-sig")
+            if systeme.WIN:
+                subprocess.Popen(["notepad.exe", str(chemin)])
+            elif systeme.MAC:
+                subprocess.Popen(["open", "-t", str(chemin)])
+            else:
+                subprocess.Popen(["xdg-open", str(chemin)])
+        except OSError as e:
+            self.message(f"Ouverture impossible : {e}", alerte=True)
+
+    # ------------------------------------------------------------------ actions
     def autoriser_mac(self) -> None:
         systeme.accessibilite_ok(demander=True)
         systeme.ouvrir_reglages_accessibilite()

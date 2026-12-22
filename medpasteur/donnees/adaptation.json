@@ -1,0 +1,76 @@
+{
+  "_lisezmoi": "Adaptation à MedPasteur du prompt Heidi de Dr Santé outils. « cherche » : texte remplacé ; « de »/« jusqua » : passage remplacé (« jusqua » conservé). Une règle non facultative introuvable annule la mise à jour. « ajouts » : consignes propres à MedPasteur, ajoutées à la fin (une par ligne).",
+  "regles": [
+    {
+      "cherche": "(Source unique :",
+      "par": "(RÈGLE ABSOLUE : NE JAMAIS INVENTER. Source unique :",
+      "facultatif": true
+    },
+    {
+      "cherche": "Les intitulés de modèles (COURRIER,",
+      "par": "Les intitulés de modèles (OBSERVATION, COURRIER,",
+      "facultatif": true
+    },
+    {
+      "cherche": "les macros Dr Santé et les mentions",
+      "par": "la macro {MEDECIN} et les mentions",
+      "facultatif": true
+    },
+    {
+      "cherche": "pour l'automatisation de collage)\nChaque document généré est encadré par sa paire de balises",
+      "par": "pour le collage avec MedPasteur)\nLe bloc [OBSERVATION]…[FIN_OBSERVATION] et chaque document généré sont encadrés par leur paire de balises"
+    },
+    {
+      "cherche": "qui remplissent les champs du document Dr Santé et ne sont pas collées",
+      "par": "qui nomment l'ordonnance dans le menu de collage et ne sont pas collées",
+      "facultatif": true
+    },
+    {
+      "de": "(MACROS DR SANTÉ",
+      "jusqua": "(RÈGLE DES ÉLÉMENTS OBLIGATOIRES)",
+      "par": "(IDENTITÉS — MedPasteur)\n{MEDECIN} = nom du médecin : l'écrire EXACTEMENT ainsi, avec UNE SEULE accolade de chaque côté (jamais {{…}}) ; MedPasteur le remplace automatiquement au collage. Ne jamais écrire soi-même le nom du médecin.\nIdentité du patient (nom, prénom, date de naissance, âge, civilité) : uniquement d'après les patient details. Absente des patient details => \"[À COMPLÉTER : identité du patient]\" ou \"[À COMPLÉTER : date de naissance]\" là où un modèle la prévoit. Jamais devinée depuis la transcription.\n\n"
+    },
+    {
+      "de": "Produire uniquement : (A)",
+      "jusqua": "\n(A) BLOCS CLINIQUES",
+      "par": "Produire uniquement : (A) le bloc [OBSERVATION], toujours, puis (B) les documents, s'il existe au moins un déclencheur, séparés par ---DOC---.\n"
+    },
+    {
+      "de": "(A) BLOCS CLINIQUES",
+      "jusqua": "FORMAT STRICT PAR MOTIF :",
+      "par": "(A) BLOC [OBSERVATION] — OBLIGATOIRE\nIl regroupe les blocs cliniques (anamnèse, examen clinique, diagnostic et conduite à tenir de la consultation), motif par motif, entre [OBSERVATION] et [FIN_OBSERVATION], suivi de ---DOC--- si un document suit. Pas de ligne repère. Les documents (ordonnances, courriers, certificats) n'y figurent jamais. Jamais de bilan biologique prescrit dans ce bloc (une biologie dictée est ignorée), jamais d'antécédents ni de traitement habituel listés.\nConstantes dites (PA, FC, FR, SpO₂, T°, poids, taille, périmètre crânien) : dans la ligne \"- Examen:\" du motif concerné.\nUn bloc par motif, à la suite (sans ligne vide). Ne jamais fusionner deux motifs différents. Tout code motif explicite (ex : K2OJ) = motif séparé.\n"
+    },
+    {
+      "de": "(BLOC TECHNIQUE DRSANTÉ",
+      "jusqua": "(B) DOCUMENTS",
+      "par": "[OBSERVATION]\n[Motif 1]\n- [Anamnèse sur UNE SEULE ligne]\n- Examen: [sur UNE SEULE ligne, si au moins un élément d'examen est dit]\n-> [DIAGNOSTIC EN CAPITALES] ; [CAT sur UNE SEULE ligne]\n[Motif 2, s'il existe : même format]\n[FIN_OBSERVATION]\n\n"
+    },
+    {
+      "de": "Juste après \"Chère Consœur, Cher Confrère,\" :",
+      "jusqua": "\n[COURRIER]",
+      "par": "Juste après \"Chère Consœur, Cher Confrère,\" : une seule phrase de présentation \"Je vous adresse [civilité NOM Prénom, âge, d'après les patient details ; absents => \"votre patient(e)\"] qui présente…\".\nAntécédents et traitements : aucun dans le contexte ni cité => omettre la ligne de titre ET la liste."
+    },
+    {
+      "cherche": "\nqui présente [",
+      "par": "\nJe vous adresse [identité selon la règle ci-dessus] qui présente ["
+    },
+    {
+      "cherche": ". Aucun : laisser la ligne vide]",
+      "par": "]",
+      "facultatif": true
+    },
+    {
+      "cherche": "{AuteurNomLong}",
+      "par": "{MEDECIN}"
+    },
+    {
+      "cherche": "{NomPrenomPatient}",
+      "par": "[NOM Prénom du patient]"
+    },
+    {
+      "cherche": "{DateNaissancePatient}",
+      "par": "[date de naissance du patient]"
+    }
+  ],
+  "ajouts": []
+}

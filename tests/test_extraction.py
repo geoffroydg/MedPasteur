@@ -25,7 +25,7 @@ SYNTHESE = (
 def test_liste_et_ordre():
     docs = ex.lister_documents(SYNTHESE, DOCS)
     assert [d.libelle for d in docs] == [
-        "Observation (anamnèse, examen, diagnostic, synthèse) — Toux",
+        "Consultation (anamnèse, examen, diagnostic, synthèse) — Toux",
         "Courrier 1/2 — CARDIOLOGIE",
         "Courrier 2/2 — PNEUMOLOGIE",
         "Kiné — Rééducation lombaire",
