@@ -11,12 +11,14 @@ import sys
 import threading
 import time
 import tkinter as tk
+import webbrowser
 from tkinter import messagebox
 
 from pynput import keyboard, mouse
 
 from . import (__version__, adaptation, demarrage, extraction, icone_fond, instance, maj_prompt,
-               mise_en_forme, raccourcis_perso, secours, systeme)
+               mise_en_forme, nouvelle_version, raccourcis_perso,
+               secours, systeme)
 from .parametrage import (ErreurParametrage, analyser_raccourci, analyser_touche, charger, chemin_prompt,
                           dossier_donnees, dossier_reglages, enregistrer_valeur, est_portable)
 
@@ -217,6 +219,10 @@ class Appli:
         self._avaler_relache = False
         self.clics: list = []               # raccourcis souris : (raccourci, action, applications)
         self._editeur: EditeurRaccourcis | None = None
+        self.version = nouvelle_version.version_locale()
+        self.nouvelle: str | None = None    # version publiée plus récente
+        self._version_annoncee = False
+        self._premiere_verification = True
         self._maj_en_cours = False
         self._maj_erreur = ""
         self._annonce = ""                  # dernière version du prompt signalée
@@ -280,6 +286,9 @@ class Appli:
         # État : la prochaine chose à faire
         etat = tk.Frame(self.corps, bg=FOND)
         etat.pack(fill="x", padx=2, pady=(0, 10))
+        self.cadre_etat = etat
+        self.cadre_version = None
+        self._afficher_nouvelle_version()
         self.pastille = tk.Label(etat, text="●", bg=FOND, font=police(12))
         self.pastille.pack(side="left", anchor="n")
         self.bouton_mac = Bouton(etat, "Autoriser…", self.autoriser_mac)
@@ -320,7 +329,7 @@ class Appli:
         ligne = tk.Frame(c, bg=CARTE)
         ligne.pack(fill="x", pady=(8, 0))
         Bouton(ligne, "Copier le prompt", self.copier_prompt).pack(side="left")
-        Lien(ligne, "Vérifier les mises à jour", lambda: self.mettre_a_jour(manuel=True)).pack(side="left", padx=(12, 0))
+        Lien(ligne, "Vérifier les mises à jour", self.verifier_mises_a_jour).pack(side="left", padx=(12, 0))
         Lien(ligne, "Mes consignes…", self.ouvrir_consignes).pack(side="left", padx=(8, 0))
 
         # 3. Médecin et poste
@@ -360,7 +369,7 @@ class Appli:
         Lien(pied, "Réglages avancés", self.ouvrir_reglages).pack(side="left")
         Lien(pied, "Recharger", self.recharger).pack(side="left", padx=(8, 0))
         Lien(pied, "Quitter", self.quitter).pack(side="right")
-        tk.Label(pied, text=f"Version {__version__}", bg=FOND, fg=DISCRET, font=police(9)).pack(
+        tk.Label(pied, text=f"Version {self.version or __version__}", bg=FOND, fg=DISCRET, font=police(9)).pack(
             side="right", padx=(0, 12))
         self._afficher_etat()
 
@@ -707,6 +716,9 @@ class Appli:
                 if action == "maj":
                     self._maj_terminee(*valeur)
                     continue
+                if action == "version":
+                    self._version_trouvee(*valeur)
+                    continue
                 if action in ("consultation", "perso"):
                     try:
                         (self.importer_consultation if action == "consultation" else self.raccourci_personnel)(valeur)
@@ -980,10 +992,59 @@ class Appli:
         self.etat_titre.config(text=titre)
         self.etat_detail.config(text=detail)
 
+    # ----------------------------------------------------------- nouvelle version
+    def chercher_version(self, manuel: bool = False) -> None:
+        au_lancement, self._premiere_verification = self._premiere_verification, False
+
+        def travail():
+            self.file.put(("version", (nouvelle_version.chercher(self.version), manuel or au_lancement)))
+
+        threading.Thread(target=travail, daemon=True).start()
+
+    def _version_trouvee(self, version: str | None, avec_message: bool) -> None:
+        if not version:
+            return
+        self.nouvelle = version
+        self._afficher_nouvelle_version()
+        # Fenêtre seulement au lancement (ou à la demande) : jamais au milieu d'une consultation
+        if avec_message and not self._version_annoncee:
+            self._version_annoncee = True
+            self.montrer()
+            self.telecharger_version()
+
+    def _afficher_nouvelle_version(self) -> None:
+        """Bandeau permanent en haut de la fenêtre."""
+        if not self.nouvelle or self.cadre_version is not None:
+            return
+        c = self.cadre_version = tk.Frame(self.corps, bg="#fffbeb", highlightthickness=1,
+                                          highlightbackground="#f59e0b")
+        options = {"before": self.cadre_etat} if self.cadre_etat.winfo_manager() else {}
+        c.pack(fill="x", pady=(0, 10), **options)
+        tk.Label(c, text=f"Nouvelle version disponible ({self.nouvelle})", bg="#fffbeb", fg=TEXTE,
+                 font=police(10, True)).pack(side="left", padx=12, pady=8)
+        Bouton(c, "Télécharger…", self.telecharger_version).pack(side="right", padx=8, pady=6)
+
+    def telecharger_version(self) -> None:
+        portable = est_portable()
+        nom = nouvelle_version.fichier(systeme.WIN, systeme.MAC, portable)
+        if messagebox.askyesno(
+                TITRE, f"Une nouvelle version de MedPasteur est disponible ({self.nouvelle}).\n\n"
+                f"{nouvelle_version.consignes(systeme.WIN, systeme.MAC, portable)}\n\n"
+                "Télécharger maintenant ? (Oui / Yes)",
+                **({"parent": self.racine} if self.racine.winfo_viewable() else {})):
+            webbrowser.open(nouvelle_version.BASE + nom)
+
     def _maj_periodique(self) -> None:
+        if self.p.get("alerte_nouvelle_version", True):
+            self.chercher_version()
         if self.p.get("mise_a_jour_prompt", True):
             self.mettre_a_jour()
         self.racine.after(INTERVALLE_MAJ, self._maj_periodique)
+
+    def verifier_mises_a_jour(self) -> None:
+        self._version_annoncee = False
+        self.chercher_version(manuel=True)
+        self.mettre_a_jour(manuel=True)
 
     def mettre_a_jour(self, manuel: bool = False) -> None:
         """Téléchargement en arrière-plan : la fenêtre et les raccourcis restent libres."""

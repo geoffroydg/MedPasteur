@@ -65,12 +65,16 @@ Une mention `[À COMPLÉTER : …]` (élément obligatoire non dit en consultati
 
 **Mise en forme** : sur Mac, le gras, le souligné et le rouge des signes de gravité sont collés si le logiciel les accepte (sinon texte simple). Sur Windows, toujours du texte simple.
 
+## Nouvelle version du logiciel
+
+Au lancement (installé ou sur clé USB), MedPasteur vérifie s'il existe une version plus récente. Si oui : un message avec les gestes à faire, puis un bandeau **Télécharger…** dans la fenêtre. Rien n'est installé tout seul ; sans internet, rien ne s'affiche. Toute fusion sur `main` publie une nouvelle version.
+
 ## Mise à jour automatique du prompt
 
 Au lancement puis toutes les heures, MedPasteur télécharge le prompt de Dr Santé outils (branche `main`) et l'adapte avec `medpasteur/donnees/adaptation.json`. S'il a changé, une fenêtre demande de le recopier dans Heidi (Heidi ne peut pas être modifié automatiquement). Lien **Vérifier les mises à jour** pour ne pas attendre.
 
 - **Modification faite dans Dr Santé outils** : reprise automatiquement, sur tous les postes.
-- **Modification faite dans MedPasteur, pour tous les postes** : `adaptation.json` sur `main` (liste `ajouts` : une consigne par ligne). Reprise automatiquement **seulement si le dépôt MedPasteur est public** ; sinon, avec la prochaine version du logiciel.
+- **Modification faite dans MedPasteur, pour tous les postes** : `adaptation.json` sur `main` (liste `ajouts` : une consigne par ligne). Reprise automatiquement, sans réinstaller (le dépôt est public).
 - **Modification propre à un poste** : lien **Mes consignes…**, enregistrer, puis recopier le prompt.
 - Si l'adaptation n'est plus sûre (ou sans internet), l'ancien prompt est conservé et la fenêtre l'indique.
 - Désactiver : `"mise_a_jour_prompt": false` dans `parametrage.json`.
