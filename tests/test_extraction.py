@@ -24,34 +24,61 @@ SYNTHESE = (
 
 def test_liste_et_ordre():
     docs = ex.lister_documents(SYNTHESE, DOCS)
-    assert [d.libelle for d in docs] == [
-        "Consultation (anamnèse, examen, diagnostic, synthèse) — Toux",
-        "Courrier 1/2 — CARDIOLOGIE",
-        "Courrier 2/2 — PNEUMOLOGIE",
-        "Kiné — Rééducation lombaire",
-        "Psychologue (Mon soutien psy) — Madame, Monsieur,",
-        "Certificat — EPS — INAPTITUDE",
-        "Imagerie — Radiographie du poignet gauche",
+    assert [(d.groupe, d.menu) for d in docs] == [
+        ("Consultation", "Consultation — Toux"),
+        ("Courriers", "Cardiologie"),
+        ("Courriers", "Pneumologie"),
+        ("Courriers", "Psychologue (Mon soutien psy)"),
+        ("Ordonnances", "Imagerie — Radiographie du poignet gauche"),
+        ("Ordonnances", "Kiné — Rééducation lombaire"),
+        ("Certificats", "EPS — inaptitude"),
     ]
+    assert docs[1].libelle == "Courrier — Cardiologie"
+
+
+def par_balise(balise):
+    return next(d for d in ex.lister_documents(SYNTHESE, DOCS) if d.balise == balise)
 
 
 def test_ligne_repere_et_titre_non_colles():
-    docs = ex.lister_documents(SYNTHESE, DOCS)
-    assert docs[1].texte == "Chère Consœur,\r\nqui présente une dyspnée.\r\n{MEDECIN}"
-    assert docs[3].texte == ("A faire pratiquer par masseur kinésithérapeute :\r\n"
-                             "- Rééducation d'une affection du rachis lombo-sacré")
-    assert docs[6].texte == "A faire pratiquer en cabinet de radiologie."
-    assert docs[0].texte.startswith("Toux\r\n- Toux **sèche**")   # observation collée en entier
+    assert par_balise("COURRIER").texte == "Chère Consœur,\r\nqui présente une dyspnée.\r\n{MEDECIN}"
+    assert par_balise("KINE").texte == ("A faire pratiquer par masseur kinésithérapeute :\r\n"
+                                        "- Rééducation d'une affection du rachis lombo-sacré")
+    assert par_balise("IMAGERIE").texte == "A faire pratiquer en cabinet de radiologie."
+
+
+def test_consultation_collee_en_un_seul_bloc():
+    t = par_balise("OBSERVATION").texte
+    assert t.startswith("Toux\r\n- Toux **sèche**") and "Examen:" in t and t.endswith("surveillance")
+
+
+def test_aucun_document_fourni_ne_change_de_champ():
+    assert not any(d.get("etapes") for d in DOCS)
+
+
+def test_homonymes_numerotes_et_noms_longs():
+    t = "".join(f"[COURRIER]\n{r}\nTexte\n[FIN_COURRIER]\n" for r in ("ORL", "ORL", "Avis " + "long " * 30))
+    menus = [d.menu for d in ex.lister_documents(t, DOCS)]
+    assert menus[:2] == ["ORL 1/3", "ORL 2/3"]
+    assert len(menus[2]) <= 50 and menus[2].endswith("…")
+
+
+def test_documents_reunis_par_rubrique():
+    """Paramétrage personnel sans rubrique ou en désordre."""
+    defs = [{"balise": "A", "groupe": "X"}, {"balise": "B"}, {"balise": "C", "groupe": "X"}]
+    docs = ex.lister_documents("[A]\na\n[B]\nb\n[C]\nc\n", defs)
+    assert [(d.balise, d.groupe) for d in docs] == [("A", "X"), ("C", "X"), ("B", ex.AUTRES)]
+    assert ex.lister_documents("[B]\nb\n", [{"balise": "B"}])[0].groupe == ""
 
 
 def test_fermeture_oubliee():
-    docs = ex.lister_documents(SYNTHESE, DOCS)
-    assert docs[5].texte == "Je soussigné {MEDECIN}, certifie... [À COMPLÉTER : durée]"
+    assert par_balise("CERTIFICAT").texte == "Je soussigné {MEDECIN}, certifie... [À COMPLÉTER : durée]"
 
 
 def test_macro_medecin():
     assert ex.remplacer_macros("Signé {MEDECIN} et {{MEDECIN}}", "Docteur DUPONT Jean") == \
         "Signé Docteur DUPONT Jean et Docteur DUPONT Jean"
+    assert ex.remplacer_macros("{MEDECIN}", r"A\1") == r"A\1"
     assert ex.remplacer_macros("{MEDECIN}", "") == "[À COMPLÉTER : nom du médecin]"
 
 
@@ -81,10 +108,9 @@ def test_mise_en_forme():
 
 
 def test_elements_a_completer():
-    docs = ex.lister_documents(SYNTHESE, DOCS)
-    m = ex.elements_a_completer(docs[5].texte)
+    m = ex.elements_a_completer(par_balise("CERTIFICAT").texte)
     assert len(m) == 1 and m[0].startswith("durée manquant(e)")
-    assert ex.elements_a_completer(docs[1].texte) == []
+    assert ex.elements_a_completer(par_balise("COURRIER").texte) == []
 
 
 def test_filtrer_prompt():

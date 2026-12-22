@@ -1,13 +1,15 @@
 {
-  "_lisezmoi": "Paramétrage de MedPasteur. Voir README.md. Après modification : bouton « Recharger le paramétrage ».",
-  "version": 3,
+  "_lisezmoi": "Paramétrage de MedPasteur. Voir README.md. Après modification : lien « Recharger » de la fenêtre.",
+  "version": 4,
   "nom_medecin": "",
   "raccourcis": {
     "menu_clavier": "Ctrl+Alt+H",
     "menu_souris": "Maj+Clic molette"
   },
   "collage_automatique": true,
+  "mise_en_forme": "auto",
   "garder_mise_en_forme": false,
+  "duree_memoire_minutes": 15,
   "applications_ignorees": [
     "DrSanteDesktop.exe",
     "DrSanteDesktop"
@@ -17,17 +19,17 @@
   "options_prompt": {},
   "mise_a_jour_prompt": true,
   "documents": [
-    { "balise": "OBSERVATION", "libelle": "Consultation (anamnèse, examen, diagnostic, synthèse)" },
-    { "balise": "COURRIER", "libelle": "Courrier", "ligne_repere": true },
-    { "balise": "KINE", "libelle": "Kiné", "titre": true },
-    { "balise": "INFIRMIER", "libelle": "Soins infirmiers", "titre": true },
-    { "balise": "ORTHOPHONIE", "libelle": "Orthophonie", "titre": true },
-    { "balise": "PODOLOGIE", "libelle": "Podologie", "titre": true },
-    { "balise": "ORTHOPTIE", "libelle": "Orthoptie", "titre": true },
-    { "balise": "MATERIEL", "libelle": "Matériel médical", "titre": true },
-    { "balise": "APA", "libelle": "Activité physique adaptée", "titre": true },
-    { "balise": "PSY", "libelle": "Psychologue (Mon soutien psy)" },
-    { "balise": "CERTIFICAT", "libelle": "Certificat", "ligne_repere": true },
-    { "balise": "IMAGERIE", "libelle": "Imagerie", "ligne_repere": true, "titre": true }
+    { "balise": "OBSERVATION", "groupe": "Consultation", "libelle": "Consultation" },
+    { "balise": "COURRIER", "groupe": "Courriers", "libelle": "Courrier", "ligne_repere": true },
+    { "balise": "PSY", "groupe": "Courriers", "libelle": "Psychologue (Mon soutien psy)", "repere": false },
+    { "balise": "IMAGERIE", "groupe": "Ordonnances", "libelle": "Imagerie", "ligne_repere": true, "titre": true },
+    { "balise": "KINE", "groupe": "Ordonnances", "libelle": "Kiné", "titre": true },
+    { "balise": "INFIRMIER", "groupe": "Ordonnances", "libelle": "Soins infirmiers", "titre": true },
+    { "balise": "ORTHOPHONIE", "groupe": "Ordonnances", "libelle": "Orthophonie", "titre": true },
+    { "balise": "ORTHOPTIE", "groupe": "Ordonnances", "libelle": "Orthoptie", "titre": true },
+    { "balise": "PODOLOGIE", "groupe": "Ordonnances", "libelle": "Podologie", "titre": true },
+    { "balise": "MATERIEL", "groupe": "Ordonnances", "libelle": "Matériel médical", "titre": true },
+    { "balise": "APA", "groupe": "Ordonnances", "libelle": "Activité physique adaptée", "titre": true },
+    { "balise": "CERTIFICAT", "groupe": "Certificats", "libelle": "Certificat", "ligne_repere": true }
   ]
 }

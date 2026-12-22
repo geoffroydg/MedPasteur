@@ -68,8 +68,9 @@ if WIN:
         _k32.GlobalUnlock(h)
         return h
 
-    def copier(texte: str) -> None:
-        """Texte exclu de l'historique Windows (Win+V) et du cloud Microsoft."""
+    def copier(texte: str, html: str | None = None, rtf: str | None = None) -> None:
+        """Texte brut seul (html et rtf ignorés), exclu de l'historique
+        Windows (Win+V) et du cloud Microsoft."""
         for _ in range(10):
             if _u32.OpenClipboard(None):
                 try:
@@ -85,13 +86,36 @@ if WIN:
         pyperclip.copy(texte)
 
 elif MAC:
+    import contextlib
+
     import Quartz
-    from AppKit import NSPasteboard, NSPasteboardTypeString, NSWorkspace
+    from AppKit import (NSPasteboard, NSPasteboardTypeHTML, NSPasteboardTypeRTF,
+                        NSPasteboardTypeString, NSWorkspace)
 
     try:
         from ApplicationServices import AXIsProcessTrustedWithOptions, kAXTrustedCheckOptionPrompt
     except ImportError:  # pragma: no cover
         AXIsProcessTrustedWithOptions = None
+
+    def _securiser_pynput() -> None:
+        """PIÈGE (Mac) : pynput interroge la disposition du clavier et la touche
+        Verr. Maj. depuis son propre fil ; macOS l'interdit hors du fil principal et
+        ferme brutalement le logiciel. La disposition est donc lue ici, une fois, et
+        les événements « système » (non utilisés) ne sont plus demandés."""
+        from pynput.keyboard import Listener, _darwin
+        with _darwin.keycode_context() as disposition:
+            pass
+
+        @contextlib.contextmanager
+        def contexte():
+            yield disposition
+        _darwin.keycode_context = contexte
+        Listener._EVENTS &= ~Quartz.CGEventMaskBit(_darwin.NSSystemDefined)
+
+    try:
+        _securiser_pynput()
+    except Exception as e:  # autre version de pynput : fonctionnement d'origine
+        print("pynput non adapté :", e, file=sys.stderr)
 
     def app_active():
         app = NSWorkspace.sharedWorkspace().frontmostApplication()
@@ -104,10 +128,16 @@ elif MAC:
         if app is not None:
             app.activateWithOptions_(1 << 1)  # NSApplicationActivateIgnoringOtherApps
 
-    def copier(texte: str) -> None:
-        """Texte marqué « confidentiel » : ignoré des gestionnaires d'historique."""
+    def copier(texte: str, html: str | None = None, rtf: str | None = None) -> None:
+        """Texte marqué « confidentiel » : ignoré des gestionnaires d'historique.
+        html / rtf : versions mises en forme, en plus du texte brut."""
         pb = NSPasteboard.generalPasteboard()
-        pb.clearContents()
+        pb.prepareForNewContentsWithOptions_(1)  # NSPasteboardContentsCurrentHostOnly : pas d'envoi à l'iPhone/iPad
+        # Du plus riche au plus simple : le logiciel prend ce qu'il sait lire
+        if rtf:
+            pb.setData_forType_(rtf.encode("ascii"), NSPasteboardTypeRTF)
+        if html:
+            pb.setData_forType_(html.encode("utf-8"), NSPasteboardTypeHTML)
         pb.setString_forType_(texte, NSPasteboardTypeString)
         pb.setString_forType_("", "org.nspasteboard.ConcealedType")
         pb.setString_forType_("", "org.nspasteboard.TransientType")
@@ -139,7 +169,7 @@ else:  # Linux : usage de développement
     def activer(app) -> None:
         pass
 
-    def copier(texte: str) -> None:
+    def copier(texte: str, html: str | None = None, rtf: str | None = None) -> None:
         pyperclip.copy(texte)
 
 if not MAC:

@@ -5,6 +5,7 @@ lancement dans le dossier des réglages de l'utilisateur, où il peut être
 modifié sans programmer :
   Windows : %APPDATA%\\MedPasteur\\parametrage.json
   Mac     : ~/Library/Application Support/MedPasteur/parametrage.json
+  Portable (portable.txt à côté du logiciel) : dossier « reglages » voisin.
 Code pur (hors chemins) : testé par tests/test_parametrage.py.
 """
 from __future__ import annotations
@@ -13,7 +14,9 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 ACTIONS_ETAPES = ("coller", "touche", "pause")
@@ -32,12 +35,61 @@ def dossier_donnees() -> Path:
     return base / "medpasteur" / "donnees"
 
 
+def dossier_application(executable: str, plateforme: str) -> Path:
+    """Dossier où l'utilisateur voit le logiciel : celui du .exe ; sur Mac,
+    celui qui contient MedPasteur.app (et non l'intérieur de l'application)."""
+    chemin = Path(executable)
+    if plateforme == "darwin":
+        for parent in chemin.parents:
+            if parent.suffix.lower() == ".app":
+                return parent.parent
+    return chemin.parent
+
+
+def est_portable() -> bool:
+    """Version portable (clé USB) : un fichier portable.txt à côté du logiciel.
+
+    Mac : si macOS lance l'application depuis une copie temporaire
+    (« App Translocation »), portable.txt n'y est pas : mode normal.
+    """
+    if not getattr(sys, "frozen", False):
+        return False
+    try:
+        return (dossier_application(sys.executable, sys.platform) / "portable.txt").is_file()
+    except OSError:
+        return False
+
+
+@lru_cache(maxsize=None)
+def _inscriptible(dossier: Path) -> bool:
+    """Essai réel d'écriture (les droits affichés par Windows sont peu fiables)."""
+    try:
+        dossier.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryFile(dir=dossier):
+            pass
+        return True
+    except OSError:
+        return False
+
+
 def dossier_reglages() -> Path:
+    if est_portable():
+        dossier = dossier_application(sys.executable, sys.platform) / "reglages"
+        if _inscriptible(dossier):
+            return dossier
+        # Clé protégée en écriture : dossier à part, jamais les réglages (ni le nom !)
+        # du médecin de cet ordinateur
+        return _dossier_utilisateur(" Portable")
+    return _dossier_utilisateur()
+
+
+def _dossier_utilisateur(suffixe: str = "") -> Path:
+    nom = "MedPasteur" + suffixe
     if sys.platform == "win32":
-        return Path(os.environ.get("APPDATA", Path.home())) / "MedPasteur"
+        return Path(os.environ.get("APPDATA", Path.home())) / nom
     if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "MedPasteur"
-    return Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "medpasteur"
+        return Path.home() / "Library" / "Application Support" / nom
+    return Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / nom.lower()
 
 
 @dataclass
@@ -142,6 +194,8 @@ def charger(chemin: Path | None = None) -> tuple[dict, Path]:
 def migrer(p: dict, chemin: Path | None) -> dict:
     """Nouvelle version du paramétrage fourni : la liste des documents (liée au
     prompt fourni) est mise à jour ; raccourcis et réglages du poste conservés."""
+    if not isinstance(p, dict):
+        raise ErreurParametrage("objet JSON attendu")
     with open(dossier_donnees() / "parametrage.json", encoding="utf-8-sig") as f:
         fourni = json.load(f)
     if int(p.get("version", 1)) >= int(fourni.get("version", 1)):
