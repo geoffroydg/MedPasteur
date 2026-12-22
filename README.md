@@ -75,6 +75,35 @@ Au lancement puis toutes les heures, MedPasteur télécharge le prompt de Dr San
 - Si l'adaptation n'est plus sûre (ou sans internet), l'ancien prompt est conservé et la fenêtre l'indique.
 - Désactiver : `"mise_a_jour_prompt": false` dans `parametrage.json`.
 
+## Vos propres raccourcis, dans tous les logiciels
+
+Fenêtre MedPasteur → **Mes raccourcis…** → taper un raccourci (ex. `Ctrl+Alt+S`), le texte, **Enregistrer**.
+
+- `{Entree}`, `{Tab}`, `{Tab 3}` : touches ; `{Pause 500}` : attente.
+- `{OBSERVATION}`, `{COURRIER}`, `{KINE}`… : cette partie de la synthèse Heidi copiée.
+- Exemple pour un logiciel à deux champs : `{OBSERVATION}{Tab}{KINE}`.
+- Si un autre texte a été copié depuis la synthèse, rien n'est collé (sécurité patient) : la recopier.
+
+Ce ne sont pas des scripts `.ahk` : MedPasteur ne les lit pas.
+
+## Secours si AutoHotkey ne fonctionne plus (Dr Santé)
+
+1. Quitter Dr Santé outils : clic droit sur son icône près de l'horloge → **Quitter**.
+2. Dans MedPasteur, cocher **Secours Dr Santé**.
+3. Garder dans Heidi **le prompt de Dr Santé** (ne rien changer).
+4. Dans Dr Santé : **Ctrl+clic molette** = consultation adulte, **Alt+clic molette** = enfant, **Maj+clic molette** = courriers, ordonnances, certificats. Placer le curseur comme d'habitude, puis ne toucher à rien pendant le collage.
+5. Décocher la case quand AutoHotkey remarche.
+
+- Windows : mêmes collages et tabulations que `DrSante.ahk`. Mac et Linux : un seul bloc de texte, sans tabulation.
+- **Non repris** : étiquette du carnet de santé, vidage du dossier patient (Ctrl+Alt+V), blocage du clavier et de la souris pendant le collage.
+- Copie de `DrSante.ahk` au 19/12/2026 : si le formulaire Dr Santé change, ce mode doit être mis à jour lui aussi.
+- Si le raccourci ne réagit pas sur Mac, ajouter le nom exact de Dr Santé dans `secours_dr_sante` → `applications` (`parametrage.json`).
+
+## Linux
+
+`MedPasteur-Linux.tar.gz` (ou `MedPasteur-Portable-Linux.tar.gz`), session X11 seulement : voir `LISEZMOI-Linux.txt` dans l'archive.
+
+
 ## Réglages avancés (sans programmer)
 
 Lien **Réglages avancés** : ouvrir `parametrage.json`, modifier, enregistrer, puis lien **Recharger**.

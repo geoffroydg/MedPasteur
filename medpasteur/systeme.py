@@ -2,6 +2,7 @@
 presse-papiers « privé », envoi de touches."""
 from __future__ import annotations
 
+import os
 import sys
 import time
 
@@ -162,12 +163,35 @@ elif MAC:
         import subprocess
         subprocess.Popen(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"])
 
-else:  # Linux : usage de développement
+else:  # Linux (session X11 ; paquets « xclip », « x11-utils », « xdotool »)
+    import shutil
+    import subprocess
+
+    # PyInstaller impose ses bibliothèques aux programmes lancés (xclip, xprop...) : on rétablit celles du système
+    if getattr(sys, "frozen", False):
+        origine = os.environ.get("LD_LIBRARY_PATH_ORIG")
+        if origine:
+            os.environ["LD_LIBRARY_PATH"] = origine
+        else:
+            os.environ.pop("LD_LIBRARY_PATH", None)
+
+    def _commande(*args) -> str:
+        try:
+            return subprocess.run(args, capture_output=True, text=True, timeout=2).stdout
+        except (OSError, subprocess.SubprocessError):
+            return ""
+
     def app_active():
-        return None, ""
+        """(identifiant de fenêtre, classe) ; ("", "") si « xprop » est absent."""
+        ident = _commande("xprop", "-root", "_NET_ACTIVE_WINDOW").split()
+        if not ident or not ident[-1].startswith("0x"):
+            return None, ""
+        classe = _commande("xprop", "-id", ident[-1], "WM_CLASS").split('"')
+        return ident[-1], classe[-2] if len(classe) > 2 else ""
 
     def activer(app) -> None:
-        pass
+        if app and shutil.which("xdotool"):
+            _commande("xdotool", "windowactivate", "--sync", app)
 
     def copier(texte: str, html: str | None = None, rtf: str | None = None) -> None:
         pyperclip.copy(texte)
@@ -178,6 +202,19 @@ if not MAC:
 
     def ouvrir_reglages_accessibilite() -> None:
         pass
+
+
+def autohotkey_actif() -> bool:
+    """Vrai si AutoHotkey tourne (il collerait en même temps que le mode secours)."""
+    if not WIN:
+        return False
+    import subprocess
+    try:
+        liste = subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True, errors="replace",
+                               timeout=5, creationflags=0x08000000).stdout.lower()  # sans fenêtre noire
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return '"autohotkey' in liste or '"drsante.exe"' in liste
 
 
 def lire() -> str:

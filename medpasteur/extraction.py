@@ -21,7 +21,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Iterable
 
-__all__ = ["Document", "Memoire", "blocs", "motif_principal", "lister_documents", "preparer_collage", "remplacer_macros",
+__all__ = ["Document", "Memoire", "blocs", "est_prompt", "motif_principal", "lister_documents", "preparer_collage", "remplacer_macros",
            "nettoyer_mise_en_forme", "elements_a_completer", "filtrer_prompt"]
 
 SIGLES = {"ORL", "EPS", "IRM", "ECG", "AVC", "ALD", "BPCO", "HTA", "PMA", "PAI", "MDPH", "EHPAD", "RCP", "K2OJ"}
@@ -37,10 +37,16 @@ class Document:
     groupe: str = ""      # rubrique du menu : « Courriers »
     menu: str = ""        # nom dans le menu, sous sa rubrique : « Cardiologie »
     repere: str = ""      # motif, spécialité ou titre
+    brut: str = ""        # bloc complet, lignes repères comprises (mode secours Dr Santé)
 
 
 def _tr(s: str) -> str:
     return (s or "").strip(" \t\r\n")
+
+
+def est_prompt(texte: str) -> bool:
+    """Le prompt (MedPasteur ou Dr Santé) contient toutes les balises, mais aucune consultation."""
+    return "JAMAIS INVENTER" in (texte or "").upper()
 
 
 def blocs(texte: str, balise: str, autres: Iterable[str]) -> list[str]:
@@ -99,7 +105,8 @@ def lister_documents(texte: str, definitions: list[dict]) -> list[Document]:
     """Tous les documents du presse-papiers, dans l'ordre du paramétrage,
     ceux d'une même rubrique (« groupe ») réunis."""
     docs: list[Document] = []
-    autres = [d["balise"] for d in definitions]
+    # DRSANTE : bloc de champs du prompt Dr Santé, jamais dans un document
+    autres = [d["balise"] for d in definitions] + ["DRSANTE"]
     defaut = AUTRES if any(d.get("groupe") for d in definitions) else ""
     ordre: list[str] = []
     for d in definitions:
@@ -115,7 +122,7 @@ def lister_documents(texte: str, definitions: list[dict]) -> list[Document]:
                 repere = titre or repere
             if d.get("repere", True):
                 repere = _presenter(repere or _resume(corps))
-            serie.append(Document(d["balise"], nom, corps, list(d.get("etapes") or []), groupe, repere=repere))
+            serie.append(Document(d["balise"], nom, corps, list(d.get("etapes") or []), groupe, repere=repere, brut=b))
         for i, doc in enumerate(serie):
             # Numéro seulement si deux documents porteraient le même nom
             homonymes = sum(x.repere == doc.repere for x in serie) > 1
@@ -187,7 +194,8 @@ class Memoire:
             self.oublier()
             self.expiree = True
 
-    def _retenir(self, texte: str) -> None:
+    def retenir(self, texte: str) -> None:
+        """Nouvelle synthèse, même sans document : la précédente (autre patient) est oubliée."""
         if texte != self.texte:
             self.oublier()
             self.texte, self.vue_a = texte, self._horloge()
@@ -199,7 +207,7 @@ class Memoire:
         self.purger()
         docs = lister_documents(presse_papiers, definitions)
         if docs:
-            self._retenir(presse_papiers)
+            self.retenir(presse_papiers)
             return docs, False
         docs = lister_documents(self.texte, definitions)
         return docs, bool(docs)
@@ -210,7 +218,7 @@ class Memoire:
 
     def marquer_colle(self, texte: str, i: int) -> None:
         copie = self.dernier_copie
-        self._retenir(texte)
+        self.retenir(texte)
         self.dernier_copie = copie
         self.colles.add(i)
 

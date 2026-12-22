@@ -153,3 +153,47 @@ jobs:
         run: |
           gh release view derniere > /dev/null 2>&1 || gh release create derniere --title "MedPasteur" --notes "Windows : MedPasteur-Installation.exe (ou MedPasteur-Windows.zip). Mac : MedPasteur-Mac.dmg (ou MedPasteur-Mac.zip). Clé USB : versions Portable. Voir README." || gh release view derniere > /dev/null
           gh release upload derniere "${{ matrix.nom }}" "${{ matrix.portable }}" "${{ matrix.installation }}" --clobber
+
+  # Linux (session X11) : une archive installable et une portable
+  linux:
+    needs: tests
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Dépendances
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xclip x11-utils xdotool tk8.6
+          pip install -r requirements.txt pyinstaller==6.16.0
+      - name: Fabriquer
+        run: |
+          # Écran virtuel : sans lui, pynput ne se charge pas et PyInstaller l'oublie
+          Xvfb :99 & export DISPLAY=:99
+          sleep 3
+          pyinstaller --noconfirm --windowed --onefile --name "MedPasteur" \
+            --add-data "medpasteur/donnees:medpasteur/donnees" \
+            --collect-submodules pynput \
+            lancer.py
+          # Le logiciel fabriqué doit rester ouvert (124 = arrêté par timeout)
+          code=0
+          timeout 15 dist/MedPasteur --cache || code=$?
+          test "$code" -eq 124
+          mkdir -p paquet/MedPasteur portable/MedPasteur
+          cp dist/MedPasteur installeur/LISEZMOI-Linux.txt README.md paquet/MedPasteur/
+          cp dist/MedPasteur installeur/LISEZMOI-Linux.txt installeur/portable.txt portable/MedPasteur/
+          tar -czf MedPasteur-Linux.tar.gz -C paquet MedPasteur
+          tar -czf MedPasteur-Portable-Linux.tar.gz -C portable MedPasteur
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MedPasteur-Linux
+          path: MedPasteur*.tar.gz
+      - name: Publier (main)
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view derniere > /dev/null 2>&1 || gh release create derniere --title "MedPasteur" --notes "Voir README." || gh release view derniere > /dev/null
+          gh release upload derniere MedPasteur*.tar.gz --clobber

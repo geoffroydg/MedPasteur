@@ -92,7 +92,7 @@ def _dossier_utilisateur(suffixe: str = "") -> Path:
     return Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / nom.lower()
 
 
-@dataclass
+@dataclass(frozen=True)
 class Raccourci:
     modificateurs: frozenset
     touche: str = ""      # clavier : lettre, chiffre ou nom (f2, espace...)
@@ -104,7 +104,9 @@ class Raccourci:
 
     def pynput(self) -> str:
         """Format de pynput.keyboard.GlobalHotKeys, ex. '<ctrl>+<alt>+h'."""
-        noms = {"espace": "space", "entree": "enter", "echap": "esc"}
+        noms = {"espace": "space", "entree": "enter", "echap": "esc", "haut": "up", "bas": "down",
+                "gauche": "left", "droite": "right", "debut": "home", "fin": "end", "retour": "backspace",
+                "suppr": "delete"}
         parties = [f"<{m}>" for m in sorted(self.modificateurs)]
         t = noms.get(self.touche, self.touche)
         parties.append(t if len(t) == 1 else f"<{t}>")
@@ -157,15 +159,52 @@ def valider(p: dict) -> dict:
             raise ErreurParametrage(f"balise {b} en double")
         vus.add(b)
         for j, e in enumerate(d.get("etapes") or [], 1):
-            act = [k for k in ACTIONS_ETAPES if k in e]
-            if len(act) != 1:
-                raise ErreurParametrage(f"{b}, étape {j} : une action parmi coller, touche, pause")
-            if act[0] == "touche" and analyser_touche(e["touche"]) is None:
-                raise ErreurParametrage(f"{b}, étape {j} : touche inconnue « {e['touche']} »")
+            _valider_etape(e, f"{b}, étape {j}")
     for cle, val in (p.get("raccourcis") or {}).items():
         if val and analyser_raccourci(val) is None:
             raise ErreurParametrage(f"raccourci « {cle} » invalide : « {val} »")
+    _valider_raccourcis_en_plus(p)
     return p
+
+
+def _valider_etape(e, ou: str) -> None:
+    act = [k for k in ACTIONS_ETAPES if isinstance(e, dict) and k in e]
+    if len(act) != 1:
+        raise ErreurParametrage(f"{ou} : une action parmi coller, touche, pause")
+    if act[0] == "touche" and analyser_touche(str(e["touche"])) is None:
+        raise ErreurParametrage(f"{ou} : touche inconnue « {e['touche']} »")
+    for cle in ("fois", "pause"):  # sinon l'erreur surviendrait au milieu d'un collage
+        if cle in e and (type(e[cle]) is not int or e[cle] < 0):
+            raise ErreurParametrage(f"{ou} : « {cle} » doit être un nombre entier")
+
+
+def _valider_raccourcis_en_plus(p: dict) -> None:
+    """Mode secours et raccourcis personnels : valides et sans doublon."""
+    pris = {analyser_raccourci(v) for v in (p.get("raccourcis") or {}).values() if v}
+    secours = p.get("secours_dr_sante") or {}
+    if not isinstance(secours, dict):
+        raise ErreurParametrage("« secours_dr_sante » : objet attendu")
+    noms = secours.get("applications", [])
+    if not isinstance(noms, list) or not all(isinstance(a, str) for a in noms):
+        raise ErreurParametrage("« secours_dr_sante », applications : liste de noms attendue")
+    ajouts = [(secours.get(c), f"secours {c}") for c in ("adulte", "enfant") if secours.get("actif") and secours.get(c)]
+    perso = p.get("mes_raccourcis") or []
+    if not isinstance(perso, list):
+        raise ErreurParametrage("« mes_raccourcis » : liste attendue")
+    for i, r in enumerate(perso, 1):
+        ou = f"mes_raccourcis {i}"
+        if not isinstance(r, dict) or not r.get("etapes") or not isinstance(r["etapes"], list):
+            raise ErreurParametrage(f"{ou} : « touches » et « etapes » attendues")
+        for j, e in enumerate(r["etapes"], 1):
+            _valider_etape(e, f"{ou}, étape {j}")
+        ajouts.append((r.get("touches"), ou))
+    for texte, ou in ajouts:
+        r = analyser_raccourci(texte) if isinstance(texte, str) else None
+        if r is None:
+            raise ErreurParametrage(f"{ou} : raccourci invalide « {texte} »")
+        if r in pris:
+            raise ErreurParametrage(f"{ou} : « {texte} » est déjà utilisé")
+        pris.add(r)
 
 
 def analyser_touche(nom: str) -> Raccourci | None:

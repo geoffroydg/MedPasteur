@@ -1,6 +1,6 @@
 {
   "_lisezmoi": "Paramétrage de MedPasteur. Voir README.md. Après modification : lien « Recharger » de la fenêtre.",
-  "version": 4,
+  "version": 5,
   "nom_medecin": "",
   "raccourcis": {
     "menu_clavier": "Ctrl+Alt+H",
@@ -17,6 +17,15 @@
   "applications_autorisees": [],
   "prompt": "prompt_heidi.txt",
   "options_prompt": {},
+  "secours_dr_sante": {
+    "actif": false,
+    "applications": ["DrSanteDesktop.exe", "DrSanteDesktop"],
+    "adulte": "Ctrl+Clic molette",
+    "enfant": "Alt+Clic molette",
+    "champs_separes": "auto",
+    "justifier": true
+  },
+  "mes_raccourcis": [],
   "mise_a_jour_prompt": true,
   "documents": [
     { "balise": "OBSERVATION", "groupe": "Consultation", "libelle": "Consultation" },

@@ -1,2 +1,2 @@
 """MedPasteur : prompt Heidi à balises et menu de collage, pour tout logiciel (Windows et Mac)."""
-__version__ = "0.4.0"
+__version__ = "0.5.0"

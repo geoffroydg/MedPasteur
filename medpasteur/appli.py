@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import re
 import socket
 import subprocess
 import sys
@@ -15,7 +16,7 @@ from tkinter import messagebox
 from pynput import keyboard, mouse
 
 from . import (__version__, adaptation, demarrage, extraction, icone_fond, instance, maj_prompt,
-               mise_en_forme, systeme)
+               mise_en_forme, raccourcis_perso, secours, systeme)
 from .parametrage import (ErreurParametrage, analyser_raccourci, analyser_touche, charger, chemin_prompt,
                           dossier_donnees, dossier_reglages, enregistrer_valeur, est_portable)
 
@@ -79,6 +80,119 @@ class Lien(tk.Label):
             self.bind(evenement, lambda e: action())
 
 
+class EditeurRaccourcis:
+    """Créer ses raccourcis sans ouvrir de fichier ; valables dans tous les logiciels."""
+
+    def __init__(self, appli: "Appli") -> None:
+        self.appli = appli
+        self.choisi: int | None = None
+        f = self.fenetre = tk.Toplevel(appli.racine)
+        f.title("Mes raccourcis")
+        f.configure(bg=CARTE, padx=16, pady=14)
+        f.resizable(False, False)
+
+        def note(texte, couleur=DISCRET, gras=False):
+            l = tk.Label(f, text=texte, bg=CARTE, fg=couleur, font=police(10, gras), justify="left",
+                         wraplength=LARGEUR - 40)
+            l.pack(anchor="w", pady=(6, 2))
+            return l
+
+        self.liste = tk.Listbox(f, height=5, font=police(10), activestyle="none", exportselection=False,
+                                highlightthickness=1, highlightbackground=BORD_FORT, relief="flat")
+        self.liste.pack(fill="x")
+        self.liste.bind("<<ListboxSelect>>", lambda e: self.choisir())
+        note("Raccourci (ex. Ctrl+Alt+S, F9, Ctrl+Clic molette)", TEXTE, True)
+        self.touches = tk.Entry(f, font=police(11), relief="flat", highlightthickness=1,
+                                highlightbackground=BORD_FORT, highlightcolor=SARCELLE)
+        self.touches.pack(fill="x", ipady=4)
+        note("Ce qu'il écrit", TEXTE, True)
+        self.texte = tk.Text(f, height=6, width=52, font=police(11), wrap="word", relief="flat", undo=True,
+                             highlightthickness=1, highlightbackground=BORD_FORT, highlightcolor=SARCELLE)
+        self.texte.pack(fill="x")
+        ligne = tk.Frame(f, bg=CARTE)
+        ligne.pack(anchor="w", pady=(4, 0))
+        tk.Label(ligne, text="Insérer :", bg=CARTE, fg=DISCRET, font=police(10)).pack(side="left")
+        for nom, jeton in (("Entrée", "{Entree}"), ("Tabulation", "{Tab}"), ("Consultation", "{OBSERVATION}"),
+                           ("Courrier", "{COURRIER}")):
+            Lien(ligne, nom, lambda j=jeton: self.texte.insert("insert", j)).pack(side="left", padx=(8, 0))
+        note("{Tab} passe au champ suivant ; {OBSERVATION} et les autres parties viennent de la synthèse "
+             "Heidi copiée.")
+        self.etat = note("")
+        boutons = tk.Frame(f, bg=CARTE)
+        boutons.pack(fill="x", pady=(4, 0))
+        Bouton(boutons, "Enregistrer", self.enregistrer).pack(side="left")
+        Lien(boutons, "Nouveau", self.nouveau).pack(side="left", padx=(12, 0))
+        Lien(boutons, "Supprimer", self.supprimer).pack(side="right")
+        self.remplir()
+        self.nouveau()
+        f.lift()
+        f.focus_force()
+
+    def _raccourcis(self) -> list:
+        return list(self.appli.p.get("mes_raccourcis") or [])
+
+    def remplir(self) -> None:
+        self.liste.delete(0, "end")
+        for r in self._raccourcis():
+            resume = " ".join(raccourcis_perso.vers_texte(r["etapes"]).split())
+            self.liste.insert("end", f"{r['touches']}   →   {resume[:45]}")
+
+    def nouveau(self) -> None:
+        self.choisi = None
+        self.liste.selection_clear(0, "end")
+        self.touches.delete(0, "end")
+        self.texte.delete("1.0", "end")
+        self.etat.config(text="")
+
+    def choisir(self) -> None:
+        if not self.liste.curselection():
+            return
+        self.choisi = self.liste.curselection()[0]
+        r = self._raccourcis()[self.choisi]
+        self.touches.delete(0, "end")
+        self.touches.insert(0, r["touches"])
+        self.texte.delete("1.0", "end")
+        self.texte.insert("1.0", raccourcis_perso.vers_texte(r["etapes"]))
+        self.etat.config(text="")
+
+    def enregistrer(self) -> None:
+        balises = [d["balise"] for d in self.appli.p["documents"]]
+        etapes = raccourcis_perso.vers_etapes(self.texte.get("1.0", "end-1c"), balises)
+        touches = self.touches.get().strip()
+        if not analyser_raccourci(touches) or not etapes:
+            self.etat.config(text="Indiquez un raccourci (avec Ctrl, Alt ou Cmd pour une lettre) et un texte.",
+                             fg=ORANGE)
+            return
+        liste = self._raccourcis()
+        ancien = liste[self.choisi] if self.choisi is not None else {}
+        nouveau = dict(ancien, touches=touches, etapes=etapes)
+        if self.choisi is None:
+            liste.append(nouveau)
+        else:
+            liste[self.choisi] = nouveau
+        if self._appliquer(liste):
+            self.remplir()
+            self.nouveau()
+            self.etat.config(text=f"✓ {touches} enregistré : il fonctionne dans tous vos logiciels.", fg=VERT)
+
+    def supprimer(self) -> None:
+        if self.choisi is None:
+            return
+        liste = self._raccourcis()
+        del liste[self.choisi]
+        if self._appliquer(liste):
+            self.remplir()
+            self.nouveau()
+
+    def _appliquer(self, liste: list) -> bool:
+        try:
+            self.appli.enregistrer_raccourcis(liste)
+            return True
+        except (OSError, ValueError) as e:
+            self.etat.config(text=str(e), fg=ORANGE)
+            return False
+
+
 class Appli:
     def __init__(self, verrou: socket.socket, racine: tk.Tk | None = None, cache: bool = False) -> None:
         self.verrou = verrou
@@ -101,7 +215,8 @@ class Appli:
         self.p: dict = {}
         self.chemin_param = None
         self._avaler_relache = False
-        self.raccourci_souris = None
+        self.clics: list = []               # raccourcis souris : (raccourci, action, applications)
+        self._editeur: EditeurRaccourcis | None = None
         self._maj_en_cours = False
         self._maj_erreur = ""
         self._annonce = ""                  # dernière version du prompt signalée
@@ -118,6 +233,7 @@ class Appli:
             verrou, instance.identite(dossier_reglages()), lambda ordre: self.file.put((ordre, None)))).start()
         self.racine.after(50, self._vider_file)
         self.racine.after(1500, self._maj_periodique)
+        self.racine.after(2500, self._verifier_autohotkey)
         self.racine.after(INTERVALLE_ETAT, self._etat_periodique)
 
     # ------------------------------------------------------------------ fenêtre
@@ -196,6 +312,7 @@ class Appli:
         if not raccourcis:
             tk.Label(ligne, text="Aucun raccourci réglé (voir Réglages avancés).", bg=CARTE, fg=ORANGE,
                      font=police(10)).pack(side="left")
+        Lien(c, "Mes raccourcis…", self.ouvrir_raccourcis).pack(anchor="w", pady=(8, 0))
 
         # 2. Prompt Heidi
         c = self._carte("Prompt Heidi")
@@ -226,9 +343,16 @@ class Appli:
                            activeforeground=TEXTE, selectcolor=CARTE, font=police(10), highlightthickness=0,
                            bd=0).pack(anchor="w", pady=(0, 6))
 
+        self.secours_actif = tk.BooleanVar(self.racine, bool(self._secours().get("actif")))
+        tk.Checkbutton(self.corps, text="Secours Dr Santé (si AutoHotkey ne fonctionne pas)",
+                       variable=self.secours_actif, command=self.regler_secours, bg=FOND, activebackground=FOND,
+                       fg=TEXTE, activeforeground=TEXTE, selectcolor=CARTE, font=police(10),
+                       highlightthickness=0, bd=0).pack(anchor="w", pady=(0, 6))
+
         # Pied
         ou = "dans la barre des menus" if systeme.MAC else "près de l'horloge"
-        tk.Label(self.corps, text=f"Fenêtre fermée, MedPasteur reste actif (icône {ou}). "
+        actif = f"(icône {ou})" if systeme.MAC or systeme.WIN else "(relancez-le pour rouvrir la fenêtre)"
+        tk.Label(self.corps, text=f"Fenêtre fermée, MedPasteur reste actif {actif}. "
                                   "Aucune donnée patient n'est enregistrée.",
                  bg=FOND, fg=DISCRET, font=police(9), wraplength=LARGEUR - 40, justify="left").pack(anchor="w")
         pied = tk.Frame(self.corps, bg=FOND)
@@ -256,6 +380,189 @@ class Appli:
             self.au_demarrage.set(not voulu)
             self.message(f"Réglage impossible : {e}", alerte=True)
 
+    # ----------------------------------------------------- mode secours Dr Santé
+    def _secours(self) -> dict:
+        return self.p.get("secours_dr_sante") or {}
+
+    def _champs_separes(self) -> bool:
+        choix = self._secours().get("champs_separes", "auto")
+        return systeme.WIN if choix == "auto" else bool(choix)
+
+    def _dans_dr_sante(self, nom: str) -> bool:
+        s = self._secours()
+        return bool(s.get("actif")) and nom.lower() in {a.lower() for a in s.get("applications", [])}
+
+    def regler_secours(self) -> None:
+        voulu = self.secours_actif.get()
+        reglage = dict(self._secours(), actif=voulu)
+        try:
+            enregistrer_valeur(self.chemin_param, "secours_dr_sante", reglage)
+        except (OSError, ValueError) as e:
+            self.secours_actif.set(not voulu)
+            self.message(f"Réglage impossible : {e}", alerte=True)
+            return
+        self.p["secours_dr_sante"] = reglage
+        self._ecouter()
+        if not voulu:
+            return
+        menu = self.p.get("raccourcis", {}).get("menu_souris", "")
+        self.message("Secours activé. Dans Dr Santé :\n\n"
+                     f"{reglage.get('adulte')} : consultation adulte\n{reglage.get('enfant')} : consultation enfant\n"
+                     f"{menu} : courriers, ordonnances, certificats\n\n"
+                     "Gardez dans Heidi le prompt de Dr Santé. Ne touchez à rien pendant le collage.\n"
+                     "Non repris : étiquette du carnet de santé et vidage du dossier patient.")
+        self._verifier_autohotkey()
+
+    def _verifier_autohotkey(self) -> None:
+        if self._secours().get("actif") and systeme.autohotkey_actif():
+            self.message("AutoHotkey est encore lancé : chaque document serait collé DEUX fois.\n\n"
+                         "Clic droit sur l'icône « Dr Santé outils » près de l'horloge, puis Quitter.", alerte=True)
+
+    def importer_consultation(self, mode: str) -> None:
+        cible, nom = systeme.app_active()
+        texte = systeme.lire()
+        if not self._dans_dr_sante(nom):
+            return
+        if extraction.est_prompt(texte) or not secours.est_synthese(texte):
+            self.message("Le presse-papiers ne contient pas une synthèse Heidi au format Dr Santé.\n\n"
+                         "Rien n'a été collé. Copiez la synthèse complète depuis Heidi.", "Import annulé", alerte=True)
+            return
+        if systeme.MAC and not systeme.accessibilite_ok(demander=True):
+            self.autoriser_mac()
+            return
+        self.memoire.retenir(texte)  # menu disponible ensuite ; le patient précédent est oublié
+        etapes = secours.etapes_consultation(secours.champs(texte), mode, self._champs_separes())
+        self._attendre_relachement()
+        try:
+            self._executer(etapes, "", cible, nom)
+        except RuntimeError:
+            self.message("Collage interrompu : Dr Santé n'était plus au premier plan.\n\nVérifiez la "
+                         "consultation, puis relancez le raccourci.", "Collage interrompu", alerte=True)
+        finally:  # la synthèse complète revient dans le presse-papiers
+            systeme.copier(texte)
+            self.memoire.dernier_copie = texte
+
+    def raccourci_personnel(self, i: int) -> None:
+        r = self.p.get("mes_raccourcis", [])[i]
+        cible, nom = systeme.app_active()
+        if r.get("application") and nom.lower() != str(r["application"]).lower():
+            return
+        if systeme.MAC and not systeme.accessibilite_ok(demander=True):
+            self.autoriser_mac()
+            return
+        presse = systeme.lire()
+        etapes, docs = self._parties_synthese(r["etapes"], presse)
+        if etapes is None:
+            return
+        colle = any("coller" in e for e in etapes)  # sinon (Ctrl+C...) ne pas toucher au presse-papiers
+        dernier = self.memoire.dernier_copie
+        self._attendre_relachement()
+        try:
+            self._executer(etapes, "", cible, nom)
+        except RuntimeError:
+            self.message("Raccourci interrompu : la fenêtre a changé. Vérifiez ce qui a été collé.", alerte=True)
+        else:
+            for d in docs:
+                self._alerter(d)
+        finally:
+            if colle:
+                systeme.copier(presse)
+                self.memoire.dernier_copie = dernier
+
+    def _parties_synthese(self, etapes: list, presse: str) -> tuple[list | None, list]:
+        """(étapes avec « $BALISE » remplacé, documents utilisés). (None, []) : ne rien coller."""
+        voulues = {e["coller"][1:] for e in etapes
+                   if str(e.get("coller", "")).startswith("$") and e["coller"] != "$texte"}
+        voulues &= {d["balise"] for d in self.p["documents"]}
+        if not voulues:
+            return etapes, []
+        if extraction.est_prompt(presse):
+            self.message("Le presse-papiers contient le prompt, pas une synthèse.", "Rien à coller", alerte=True)
+            return None, []
+        if secours.est_synthese(presse):
+            self.memoire.retenir(presse)
+        docs, de_memoire = self.memoire.documents(presse, self.p["documents"])
+        # SÉCURITÉ : ici aucun menu ne montre de quel patient vient la synthèse gardée en mémoire
+        if de_memoire and self.memoire.autre_texte(presse):
+            self.message("Un autre texte a été copié depuis la dernière synthèse. Par sécurité, rien n'a été "
+                         "collé.\n\nRecopiez la synthèse depuis Heidi.", "Rien à coller", alerte=True)
+            return None, []
+        utiles = [d for d in docs if d.balise in voulues]
+        parties = {b: "\n\n".join(d.texte for d in utiles if d.balise == b) for b in voulues}
+        resolues, absentes = raccourcis_perso.resoudre(etapes, parties)
+        if absentes:
+            self.message("Rien n'a été collé : la synthèse ne contient pas " + ", ".join(absentes) + ".",
+                         "Rien à coller", alerte=True)
+            return None, []
+        return resolues, utiles
+
+    def ouvrir_raccourcis(self) -> None:
+        if self._editeur is not None and self._editeur.fenetre.winfo_exists():
+            self._editeur.fenetre.lift()
+            return
+        self._editeur = EditeurRaccourcis(self)
+
+    def enregistrer_raccourcis(self, liste: list) -> None:
+        """ValueError (message lisible) si un raccourci est invalide ou déjà pris."""
+        enregistrer_valeur(self.chemin_param, "mes_raccourcis", liste)
+        self.p["mes_raccourcis"] = liste
+        self._ecouter()
+
+    def _oublier_raccourcis_en_attente(self) -> None:
+        """SÉCURITÉ : un second clic pendant un collage relancerait l'import depuis le
+        dernier champ, donc dans les mauvais champs. Il est ignoré, comme avec AutoHotkey."""
+        gardes = []
+        try:
+            while True:
+                x = self.file.get_nowait()
+                if x[0] not in ("menu", "consultation", "perso"):
+                    gardes.append(x)
+        except queue.Empty:
+            pass
+        for x in gardes:
+            self.file.put(x)
+
+    def _executer(self, etapes: list, texte: str, cible, nom: str) -> None:
+        try:
+            self._derouler(etapes, texte, cible, nom)
+        finally:
+            self._oublier_raccourcis_en_attente()
+
+    def _derouler(self, etapes: list, texte: str, cible, nom: str) -> None:
+        """Collages, touches et pauses. RuntimeError si le logiciel visé quitte le premier plan."""
+        def verifier():
+            if systeme.app_active()[1] != nom:
+                raise RuntimeError("FENETRE")
+
+        systeme.activer(cible)
+        # SÉCURITÉ : on ne colle que dans le logiciel d'où l'action a été lancée
+        if not systeme.attendre_premier_plan(nom):
+            raise RuntimeError("FENETRE")
+        if not systeme.MAC:
+            systeme.relacher_modificateurs()  # Ctrl tenu transformerait Tab en Ctrl+Tab
+        for e in etapes:
+            verifier()
+            if "coller" in e:
+                valeur = texte if e["coller"] == "$texte" else str(e["coller"])
+                if not valeur:
+                    time.sleep(0.05)
+                    continue
+                self._copier_document(valeur)
+                time.sleep(0.15)
+                verifier()
+                if not systeme.MAC:
+                    systeme.relacher_modificateurs()
+                systeme.coller()
+                time.sleep(0.35)
+            elif "touche" in e:
+                r = analyser_touche(e["touche"])
+                for _ in range(int(e.get("fois", 1))):
+                    verifier()
+                    systeme.appuyer(r)
+                    time.sleep(int(e.get("pause", 0)) / 1000)
+            elif "pause" in e:
+                time.sleep(min(int(e["pause"]), 10000) / 1000)
+
     def message(self, texte: str, titre: str = TITRE, alerte: bool = False) -> None:
         self.racine.attributes("-topmost", True)
         # Fenêtre cachée : pas de parent (sur Mac, le message y serait attaché, donc invisible)
@@ -281,6 +588,8 @@ class Appli:
                 pass
             ou = "l'icône de la barre des menus, en haut de l'écran" if systeme.MAC else \
                 "l'icône près de l'horloge (flèche ^ si elle est masquée)"
+            if not (systeme.MAC or systeme.WIN):
+                ou = "relancez MedPasteur"
             self.message(f"MedPasteur reste actif en tâche de fond : les raccourcis fonctionnent toujours.\n\n"
                          f"Pour rouvrir la fenêtre ou quitter : {ou}.")
 
@@ -327,11 +636,26 @@ class Appli:
                 self.enfonces.discard(MODIF_TOUCHES[k])
 
         self.ecouteurs.append(keyboard.Listener(on_press=appui, on_release=relache))
-        rk = analyser_raccourci(rc.get("menu_clavier") or "")
-        if rk and not rk.souris:
-            self.ecouteurs.append(keyboard.GlobalHotKeys({rk.pynput(): lambda: self.file.put(("menu", None))}))
-        self.raccourci_souris = analyser_raccourci(rc.get("menu_souris") or "")
-        if self.raccourci_souris and self.raccourci_souris.souris:
+        # (texte, action, applications où le raccourci vaut ; None = partout)
+        voulus = [(rc.get("menu_clavier"), ("menu", None), None), (rc.get("menu_souris"), ("menu", None), None)]
+        s = self._secours()
+        if s.get("actif"):
+            voulus += [(s.get(m), ("consultation", m), s.get("applications", [])) for m in ("adulte", "enfant")]
+        for n, r in enumerate(self.p.get("mes_raccourcis") or []):
+            app = [r["application"]] if r.get("application") else None
+            voulus.append((r.get("touches"), ("perso", n), app))
+        self.clics, clavier = [], {}
+        for texte, action, applications in voulus:
+            rac = analyser_raccourci(texte or "")
+            if not rac:
+                continue
+            if rac.souris:
+                self.clics.append((rac, action, applications))
+            else:
+                clavier[rac.pynput()] = lambda action=action: self.file.put(action)
+        if clavier:
+            self.ecouteurs.append(keyboard.GlobalHotKeys(clavier))
+        if self.clics:
             if systeme.WIN:
                 self.ecouteurs.append(mouse.Listener(win32_event_filter=self._filtre_souris_windows))
             else:
@@ -340,30 +664,41 @@ class Appli:
             e.daemon = True
             e.start()
 
-    def _souris_correspond(self, bouton: str) -> bool:
-        r = self.raccourci_souris
-        return bool(r) and r.bouton == bouton and set(self.enfonces) == set(r.modificateurs)
-
-    def _ignoree(self) -> bool:
-        _, nom = systeme.app_active()
-        return nom.lower() in {a.lower() for a in self.p.get("applications_ignorees", [])}
+    def _action_souris(self, bouton: str):
+        """L'action de ce clic avec les touches tenues, dans ce logiciel ; None sinon."""
+        for r, action, applications in self.clics:
+            if r.bouton != bouton or set(self.enfonces) != set(r.modificateurs):
+                continue
+            _, nom = systeme.app_active()
+            if applications is not None:
+                if nom.lower() not in {a.lower() for a in applications}:
+                    continue
+            elif action[0] == "menu" and not self._dans_dr_sante(nom):
+                if nom.lower() in {a.lower() for a in self.p.get("applications_ignorees", [])}:
+                    continue
+            return action
+        return None
 
     def _filtre_souris_windows(self, msg, data) -> bool:
         # 0x207/0x208 : bouton du milieu ; 0x20B/0x20C : boutons latéraux
         bouton = {0x207: "middle", 0x20B: "x1" if (data.mouseData >> 16) == 1 else "x2"}.get(msg)
         ecouteur = self.ecouteurs[-1]
-        if bouton and self._souris_correspond(bouton) and not self._ignoree():
+        action = self._action_souris(bouton) if bouton else None
+        if action:
             self._avaler_relache = True
-            self.file.put(("menu", None))
+            self.file.put(action)
             ecouteur.suppress_event()
         elif msg in (0x208, 0x20C) and self._avaler_relache:
             self._avaler_relache = False
             ecouteur.suppress_event()
+        elif bouton:  # clic laissé au logiciel : son relâchement aussi
+            self._avaler_relache = False
         return True
 
     def _clic(self, x, y, bouton, appuye) -> None:
-        if appuye and bouton == mouse.Button.middle and self._souris_correspond("middle") and not self._ignoree():
-            self.file.put(("menu", None))
+        action = self._action_souris("middle") if appuye and bouton == mouse.Button.middle else None
+        if action:
+            self.file.put(action)
 
     def _vider_file(self) -> None:
         try:
@@ -371,6 +706,12 @@ class Appli:
                 action, valeur = self.file.get_nowait()
                 if action == "maj":
                     self._maj_terminee(*valeur)
+                    continue
+                if action in ("consultation", "perso"):
+                    try:
+                        (self.importer_consultation if action == "consultation" else self.raccourci_personnel)(valeur)
+                    finally:
+                        self._oublier_raccourcis_en_attente()
                     continue
                 {"menu": self.menu_documents, "montrer": self.montrer, "prompt": self.copier_prompt,
                  "quitter": self.quitter}[action]()
@@ -392,11 +733,13 @@ class Appli:
     def menu_documents(self) -> None:
         cible, nom = systeme.app_active()
         presse = systeme.lire()
-        if "NE JAMAIS INVENTER" in presse:  # le prompt lui-même contient toutes les balises
+        if extraction.est_prompt(presse):  # le prompt lui-même contient toutes les balises
             self.message("Le presse-papiers contient le prompt, pas une synthèse.\n\n"
                          "Collez-le dans votre modèle Heidi, puis copiez la synthèse d'une consultation.",
                          "Rien à coller", alerte=True)
             return
+        if secours.est_synthese(presse):  # même sans document : ne pas proposer ceux du patient précédent
+            self.memoire.retenir(presse)
         docs, de_memoire = self.memoire.documents(presse, self.p["documents"])
         if not docs:
             debut = ("Par sécurité, la synthèse précédente a été effacée de la mémoire de MedPasteur.\n\n"
@@ -462,7 +805,7 @@ class Appli:
     def _vider_presse_papiers(self) -> None:
         """Vide le presse-papiers s'il contient encore un texte de patient venu de Heidi."""
         presse = systeme.lire()
-        if self.memoire.est_a_nous(presse) or ("NE JAMAIS INVENTER" not in presse and
+        if self.memoire.est_a_nous(presse) or (not extraction.est_prompt(presse) and
                                                extraction.lister_documents(presse, self.p["documents"])):
             systeme.copier("")
 
@@ -481,15 +824,25 @@ class Appli:
             simple, formats = extraction.preparer_collage(texte), {}
             if mise_en_forme.mode_riche(self.p.get("mise_en_forme", "auto"), systeme.MAC):
                 formats = {"html": mise_en_forme.en_html(texte), "rtf": mise_en_forme.en_rtf(texte)}
+        if systeme.WIN:  # fins de ligne attendues par les logiciels Windows
+            simple = re.sub(r"\r?\n", "\r\n", simple)
         systeme.copier(simple, **formats)
         self.memoire.dernier_copie = simple
 
     def coller_document(self, docs, i, synthese, cible, nom) -> None:
         doc = docs[i]
+        rendre = False
+        if self._dans_dr_sante(nom):
+            justifier = self._secours().get("justifier", True) and not systeme.MAC  # Ctrl+J n'y justifie pas
+            doc = secours.adapter(doc, self._champs_separes(), justifier)
+            # Comme DrSante.ahk : la synthèse encore copiée le reste (consultation importable ensuite)
+            rendre = systeme.lire() == synthese
         autorisees = {a.lower() for a in self.p.get("applications_autorisees", [])}
         auto = self.p.get("collage_automatique", True)
         if autorisees and nom.lower() not in autorisees:
             auto = False  # logiciel non autorisé : copie seulement
+        if not systeme.WIN and not systeme.MAC and not nom:
+            auto = False  # Linux sans « xprop » : fenêtre impossible à vérifier
         touche = "Cmd" if systeme.MAC else "Ctrl"
         if auto and systeme.MAC and not systeme.accessibilite_ok(demander=True):
             self._copier_document(doc.texte)
@@ -508,41 +861,24 @@ class Appli:
             self._alerter(doc)
             return
 
-        systeme.activer(cible)
         try:
-            # SÉCURITÉ : on ne colle que dans le logiciel d'où le menu a été ouvert
-            if not systeme.attendre_premier_plan(nom):
-                raise RuntimeError("FENETRE")
-            for e in doc.etapes or [{"coller": "$texte"}]:
-                if systeme.app_active()[1] != nom:
-                    raise RuntimeError("FENETRE")
-                if "coller" in e:
-                    valeur = doc.texte if e["coller"] == "$texte" else str(e["coller"])
-                    if valeur:
-                        self._copier_document(valeur)
-                        time.sleep(0.15)
-                        if not systeme.MAC:
-                            systeme.relacher_modificateurs()
-                        systeme.coller()
-                        time.sleep(0.35)
-                elif "touche" in e:
-                    r = analyser_touche(e["touche"])
-                    for _ in range(int(e.get("fois", 1))):
-                        systeme.appuyer(r)
-                        time.sleep(int(e.get("pause", 0)) / 1000)
-                elif "pause" in e:
-                    time.sleep(min(int(e["pause"]), 10000) / 1000)
+            self._executer(doc.etapes or [{"coller": "$texte"}], doc.texte, cible, nom)
         except RuntimeError:
             self._copier_document(doc.texte)
             self.message("Collage interrompu : le logiciel n'était plus au premier plan "
-                         "(une autre fenêtre s'est ouverte ou a été cliquée).\n\nPar sécurité, rien n'a été "
-                         f"collé automatiquement. Le document est copié : collez-le avec {touche}+V.",
+                         "(une autre fenêtre s'est ouverte ou a été cliquée).\n\nPar sécurité, le collage "
+                         "s'est arrêté : vérifiez ce qui est déjà écrit. Le texte du document est copié : "
+                         f"collez-le avec {touche}+V.",
                          "Collage interrompu", alerte=True)
             self._alerter(doc)
             return
         # Le document reste dans le presse-papiers (secours : {touche}+V) ;
         # la synthèse complète est gardée en mémoire pour le document suivant.
-        self._copier_document(doc.texte)
+        if rendre:
+            systeme.copier(synthese)
+            self.memoire.dernier_copie = synthese
+        else:
+            self._copier_document(doc.texte)
         self._colle(synthese, i)
         self._alerter(doc)
 
