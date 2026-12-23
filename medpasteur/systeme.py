@@ -133,6 +133,11 @@ elif MAC:
         table = {vk: c for vk, c in table.items() if len(c) == 1 and c.isascii() and c.isalpha()}
         return {**table, **chiffres}
 
+    def evenement_clavier(genre, ev) -> tuple:
+        """(code de la touche, True appui / False relâchement / None autre)."""
+        appui = {Quartz.kCGEventKeyDown: True, Quartz.kCGEventKeyUp: False}.get(genre)
+        return Quartz.CGEventGetIntegerValueField(ev, Quartz.kCGKeyboardEventKeycode), appui
+
     def passer_devant() -> None:
         """Sans cela, le menu ouvert depuis un autre logiciel peut rester invisible."""
         from AppKit import NSApplication
@@ -307,6 +312,9 @@ def relacher_modificateurs() -> None:
     _clavier.release(base)
 
 if not MAC:
+    def evenement_clavier(genre, ev) -> tuple:  # jamais appelé hors Mac
+        return None, None
+
     def lettres_clavier() -> dict:
         return {}
 
