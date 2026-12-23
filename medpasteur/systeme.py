@@ -118,6 +118,26 @@ elif MAC:
     except Exception as e:  # autre version de pynput : fonctionnement d'origine
         print("pynput non adapté :", e, file=sys.stderr)
 
+    def lettres_clavier() -> dict:
+        """{code de la touche : lettre ou chiffre}, selon la disposition (AZERTY...).
+        Avec Option, macOS envoie un autre caractère que la lettre : on lit la touche."""
+        try:
+            from pynput.keyboard import _darwin
+            with _darwin.keycode_context() as disposition:
+                table = {vk: _darwin.keycode_to_string(disposition, vk).lower() for vk in range(51)}
+        except Exception as e:  # autre version de pynput : fonctionnement d'origine
+            print("disposition du clavier illisible :", e, file=sys.stderr)
+            return {}
+        # AZERTY : la rangée des chiffres donne & é " sans Maj
+        chiffres = {18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8", 25: "9", 29: "0"}
+        table = {vk: c for vk, c in table.items() if len(c) == 1 and c.isascii() and c.isalpha()}
+        return {**table, **chiffres}
+
+    def passer_devant() -> None:
+        """Sans cela, le menu ouvert depuis un autre logiciel peut rester invisible."""
+        from AppKit import NSApplication
+        NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
+
     def app_active():
         app = NSWorkspace.sharedWorkspace().frontmostApplication()
         if app is None:
@@ -285,3 +305,10 @@ def relacher_modificateurs() -> None:
         except Exception:
             pass
     _clavier.release(base)
+
+if not MAC:
+    def lettres_clavier() -> dict:
+        return {}
+
+    def passer_devant() -> None:
+        pass
