@@ -86,8 +86,28 @@ class RaccourcisClavier(keyboard.GlobalHotKeys):
     """Raccourcis reconnus d'après la touche enfoncée quand sa lettre est connue (Mac)."""
 
     def __init__(self, raccourcis: dict, lettres: dict) -> None:
-        super().__init__(raccourcis)
+        self._pris, self._avalee = False, None
+
+        def prendre(action):
+            def declencher():
+                self._pris = True
+                action()
+            return declencher
+
+        super().__init__({k: prendre(a) for k, a in raccourcis.items()}, darwin_intercept=self._intercepter)
         self.lettres = lettres
+
+    def _intercepter(self, genre, ev):
+        """Mac : la touche du raccourci n'arrive pas au logiciel (Ctrl+H y efface une lettre)."""
+        pris, self._pris = self._pris, False
+        code, appui = systeme.evenement_clavier(genre, ev)
+        if appui and (pris or code == self._avalee):  # code == : répétition de la touche tenue
+            self._avalee = code
+            return None
+        if appui is False and code == self._avalee:
+            self._avalee = None
+            return None
+        return ev
 
     def canonical(self, key):
         lettre = self.lettres.get(getattr(key, "vk", None))
@@ -231,6 +251,8 @@ class Appli:
         self._avaler_relache = False
         self.clics: list = []               # raccourcis souris : (raccourci, action, applications)
         self._editeur: EditeurRaccourcis | None = None
+        self._liste: tk.Toplevel | None = None  # fenêtre de choix (Mac)
+        self._recu = ""                         # heure du dernier raccourci de menu reçu
         self.version = nouvelle_version.version_locale()
         self.nouvelle: str | None = None    # version publiée plus récente
         self._version_annoncee = False
@@ -334,6 +356,7 @@ class Appli:
             tk.Label(ligne, text="Aucun raccourci réglé (voir Réglages avancés).", bg=CARTE, fg=ORANGE,
                      font=police(10)).pack(side="left")
         Lien(c, "Mes raccourcis…", self.ouvrir_raccourcis).pack(anchor="w", pady=(8, 0))
+        self.etat_recu = self._note(c, f"Dernier raccourci reçu à {self._recu}" if self._recu else "")
 
         # 2. Prompt Heidi
         c = self._carte("Prompt Heidi")
@@ -585,6 +608,7 @@ class Appli:
                 time.sleep(min(int(e["pause"]), 10000) / 1000)
 
     def message(self, texte: str, titre: str = TITRE, alerte: bool = False) -> None:
+        systeme.passer_devant()  # Mac : sinon le message reste caché derrière le logiciel
         self.racine.attributes("-topmost", True)
         # Fenêtre cachée : pas de parent (sur Mac, le message y serait attaché, donc invisible)
         parent = {"parent": self.racine} if self.racine.winfo_viewable() else {}
@@ -738,6 +762,9 @@ class Appli:
                     finally:
                         self._oublier_raccourcis_en_attente()
                     continue
+                if action == "menu":  # visible dans la fenêtre : permet de savoir si le clavier est lu
+                    self._recu = time.strftime("%H:%M:%S")
+                    self.etat_recu.config(text=f"Dernier raccourci reçu à {self._recu}")
                 {"menu": self.menu_documents, "montrer": self.montrer, "prompt": self.copier_prompt,
                  "quitter": self.quitter}[action]()
                 if self.fini:
@@ -776,13 +803,79 @@ class Appli:
             return
         self._attendre_relachement()
         self._detruire_menu()
+        if systeme.MAC:  # le menu natif ne s'affiche pas depuis une application de fond
+            self._liste_choix(docs, self.memoire.texte, de_memoire, presse, cible, nom)
+            return
         m = self._m = self._menu(docs, self.memoire.texte, de_memoire, presse, cible, nom)
-        systeme.passer_devant()
         x, y = self.racine.winfo_pointerxy()
         try:
             m.tk_popup(x, y)
         finally:
             m.grab_release()
+
+    def _liste_choix(self, docs, synthese, de_memoire, presse, cible, nom) -> None:
+        """Petite fenêtre près de la souris (Mac) : un clic ou un chiffre colle, Échap ferme."""
+        self._fermer_liste()
+        f = self._liste = tk.Toplevel(self.racine)
+        f.title(TITRE)
+        f.configure(bg=CARTE, padx=10, pady=8)
+        f.resizable(False, False)
+
+        def ligne(texte, action, couleur=TEXTE):
+            l = tk.Label(f, text=texte, bg=CARTE, fg=couleur, font=police(13), anchor="w", justify="left",
+                         padx=10, pady=4, wraplength=360)
+            l.pack(fill="x")
+            if action:  # Label : sur Mac, un tk.Button ignore les couleurs
+                l.bind("<Button-1>", lambda e: action())
+                l.bind("<Enter>", lambda e: l.config(bg=SARCELLE, fg="white"))
+                l.bind("<Leave>", lambda e: l.config(bg=CARTE, fg=couleur))
+
+        def fermer(rendre_la_main=True):
+            self._fermer_liste()
+            if rendre_la_main:
+                systeme.activer(cible)
+
+        def choisir(i):
+            fermer(rendre_la_main=False)
+            self.racine.after(150, self.coller_document, docs, i, synthese, cible, nom)
+
+        def oublier():
+            fermer()
+            self.oublier_synthese()
+
+        if de_memoire:
+            ligne(self._decrire_memoire(docs), None, DISCRET)
+            if self.memoire.autre_texte(presse):
+                ligne("⚠ Autre texte copié depuis : vérifiez le patient", None, ORANGE)
+        rubrique = None
+        for i, d in enumerate(docs):
+            if d.groupe != rubrique:
+                rubrique = d.groupe
+                if d.groupe and not d.menu.startswith(d.groupe):
+                    ligne(d.groupe, None, DISCRET)
+            coche = "✓" if i in self.memoire.colles else "   "
+            ligne(f"{coche}  {i + 1 if i < 9 else ' '}   {d.menu}", lambda i=i: choisir(i))
+            if i < 9:
+                f.bind(str(i + 1), lambda e, i=i: choisir(i))
+        tk.Frame(f, bg=BORD, height=1).pack(fill="x", pady=4)
+        ligne("Oublier cette synthèse", oublier, DISCRET)
+        ligne("Annuler  (Échap)", fermer, DISCRET)
+        f.bind("<Escape>", lambda e: fermer())
+        f.protocol("WM_DELETE_WINDOW", fermer)
+        f.update_idletasks()
+        x, y = self.racine.winfo_pointerxy()
+        x = max(0, min(x, f.winfo_screenwidth() - f.winfo_reqwidth()))
+        y = max(30, min(y, f.winfo_screenheight() - f.winfo_reqheight() - 40))
+        f.geometry(f"+{x}+{y}")
+        f.attributes("-topmost", True)
+        systeme.passer_devant()
+        f.lift()
+        f.focus_force()
+
+    def _fermer_liste(self) -> None:
+        if self._liste is not None:
+            self._liste.destroy()
+            self._liste = None
 
     def _menu(self, docs, synthese, de_memoire, presse, cible, nom) -> tk.Menu:
         """Menu natif : rubriques en gris, coche native devant les documents déjà collés."""
