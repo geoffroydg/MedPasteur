@@ -82,6 +82,18 @@ class Lien(tk.Label):
             self.bind(evenement, lambda e: action())
 
 
+class RaccourcisClavier(keyboard.GlobalHotKeys):
+    """Raccourcis reconnus d'après la touche enfoncée quand sa lettre est connue (Mac)."""
+
+    def __init__(self, raccourcis: dict, lettres: dict) -> None:
+        super().__init__(raccourcis)
+        self.lettres = lettres
+
+    def canonical(self, key):
+        lettre = self.lettres.get(getattr(key, "vk", None))
+        return keyboard.KeyCode.from_char(lettre) if lettre else super().canonical(key)
+
+
 class EditeurRaccourcis:
     """Créer ses raccourcis sans ouvrir de fichier ; valables dans tous les logiciels."""
 
@@ -635,6 +647,7 @@ class Appli:
             e.stop()
         self.ecouteurs = []
         rc = self.p.get("raccourcis", {})
+        self._autorise = systeme.accessibilite_ok()
 
         def appui(k):
             if k in MODIF_TOUCHES:
@@ -663,7 +676,7 @@ class Appli:
             else:
                 clavier[rac.pynput()] = lambda action=action: self.file.put(action)
         if clavier:
-            self.ecouteurs.append(keyboard.GlobalHotKeys(clavier))
+            self.ecouteurs.append(RaccourcisClavier(clavier, systeme.lettres_clavier()))
         if self.clics:
             if systeme.WIN:
                 self.ecouteurs.append(mouse.Listener(win32_event_filter=self._filtre_souris_windows))
@@ -764,6 +777,7 @@ class Appli:
         self._attendre_relachement()
         self._detruire_menu()
         m = self._m = self._menu(docs, self.memoire.texte, de_memoire, presse, cible, nom)
+        systeme.passer_devant()
         x, y = self.racine.winfo_pointerxy()
         try:
             m.tk_popup(x, y)
@@ -937,6 +951,9 @@ class Appli:
 
     def _etat_periodique(self) -> None:
         try:
+            # Mac : autorisation accordée après le lancement : relancer l'écoute des raccourcis
+            if not self._autorise and systeme.accessibilite_ok():
+                self._ecouter()
             if self.memoire.perimee():
                 if self.memoire.minutes:  # 0 = ne rien garder : le document copié doit rester collable
                     self._vider_presse_papiers()
