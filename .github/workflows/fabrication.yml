@@ -45,6 +45,9 @@ jobs:
       - name: Dépendances
         run: pip install -r requirements.txt pyinstaller==6.16.0
 
+      - name: Numéro de fabrication (alerte « nouvelle version »)
+        shell: bash
+        run: echo "${{ github.run_number }}" > medpasteur/donnees/build.txt
       - name: Vérifier que l'application se charge
         run: python -c "import medpasteur.appli, medpasteur.instance, medpasteur.demarrage, medpasteur.systeme, medpasteur.icone_fond; print('ok')"
 
@@ -168,6 +171,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb xclip x11-utils xdotool tk8.6
           pip install -r requirements.txt pyinstaller==6.16.0
+      - name: Numéro de fabrication (alerte « nouvelle version »)
+        shell: bash
+        run: echo "${{ github.run_number }}" > medpasteur/donnees/build.txt
       - name: Fabriquer
         run: |
           # Écran virtuel : sans lui, pynput ne se charge pas et PyInstaller l'oublie
@@ -197,3 +203,18 @@ jobs:
         run: |
           gh release view derniere > /dev/null 2>&1 || gh release create derniere --title "MedPasteur" --notes "Voir README." || gh release view derniere > /dev/null
           gh release upload derniere MedPasteur*.tar.gz --clobber
+
+  # Annonce la nouvelle version, seulement quand tous les fichiers sont publiés
+  version:
+    needs: [application, linux]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Publier version.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python3 -c "import medpasteur; print(medpasteur.__version__)")
+          echo "$version.${{ github.run_number }}" > version.txt
+          gh release upload derniere version.txt --clobber

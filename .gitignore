@@ -6,3 +6,4 @@ dist/
 .venv/
 # Jamais de donnees patient ni de reglages locaux
 parametrage.local.json
+medpasteur/donnees/build.txt
