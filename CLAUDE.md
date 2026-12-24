@@ -1,6 +1,6 @@
 # Contexte pour Claude Code
 
-MedPasteur : logiciel générique Windows + Mac (Python, tkinter, pynput) qui copie un prompt Heidi à balises et colle, via un menu (Ctrl+Alt+H / Maj+clic molette), les documents balisés dans n'importe quel logiciel. Indépendant de `geoffroydg/drsante-outils` (outil Dr Santé, ne pas le modifier depuis ici).
+MedPasteur : logiciel générique Windows + Mac (Python, tkinter, pynput) qui copie un prompt Heidi à balises et colle, via un menu (Ctrl+Alt+X / Maj+clic molette), les documents balisés dans n'importe quel logiciel. Indépendant de `geoffroydg/drsante-outils` (outil Dr Santé, ne pas le modifier depuis ici).
 
 ## Règles impératives
 

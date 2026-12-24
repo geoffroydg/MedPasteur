@@ -1,9 +1,9 @@
 {
   "_lisezmoi": "Paramétrage de MedPasteur. Voir README.md. Après modification : lien « Recharger » de la fenêtre.",
-  "version": 5,
+  "version": 6,
   "nom_medecin": "",
   "raccourcis": {
-    "menu_clavier": "Ctrl+Alt+H",
+    "menu_clavier": "Ctrl+Alt+X",
     "menu_souris": "Maj+Clic molette"
   },
   "collage_automatique": true,

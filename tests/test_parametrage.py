@@ -10,7 +10,7 @@ FOURNI = Path(__file__).parent.parent / "medpasteur" / "donnees" / "parametrage.
 
 def test_parametrage_fourni_valide():
     p = valider(json.loads(FOURNI.read_text(encoding="utf-8")))
-    assert analyser_raccourci(p["raccourcis"]["menu_clavier"]).pynput() == "<alt>+<ctrl>+h"
+    assert analyser_raccourci(p["raccourcis"]["menu_clavier"]).pynput() == "<alt>+<ctrl>+x"
 
 
 @pytest.mark.parametrize("texte, attendu", [
@@ -72,5 +72,12 @@ def test_migration_v3_garde_les_reglages(tmp_path):
     garde = {k: v for k, v in ancien.items() if k not in ("version", "documents")}
     p = migrer(dict(ancien), tmp_path / "parametrage.json")
     assert {k: p[k] for k in garde} == garde
-    assert p["version"] == 5 and p["documents"][0]["groupe"] == "Consultation"
+    assert p["version"] == 6 and p["documents"][0]["groupe"] == "Consultation"
     assert p["mise_en_forme"] == "auto" and p["duree_memoire_minutes"] == 15
+
+
+@pytest.mark.parametrize("ancien, attendu", [("Ctrl+Alt+H", "Ctrl+Alt+X"), ("F9", "F9")])
+def test_migration_ancien_raccourci(tmp_path, ancien, attendu):
+    from medpasteur.parametrage import migrer
+    p = migrer({"version": 5, "raccourcis": {"menu_clavier": ancien}}, tmp_path / "parametrage.json")
+    assert p["raccourcis"]["menu_clavier"] == attendu
