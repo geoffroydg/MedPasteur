@@ -53,7 +53,7 @@ Sur Mac, l'ouverture (étape 2 ci-dessus) et les autorisations (étape 3) sont �
 
 1. Dans Heidi : copier la synthèse complète.
 2. Dans votre logiciel : cliquer là où le texte doit aller.
-3. **Maj + clic molette** (ou **Ctrl+Alt+H**) : le menu s'ouvre.
+3. **Maj + clic molette** (ou **Ctrl+Alt+X** ; sur Mac Ctrl+Option+X) : le menu s'ouvre.
 4. Cliquer sur le document (sous Windows, touches **1** à **9** aussi). Il se colle.
 5. Document suivant : cliquer au bon endroit et rouvrir le menu, sans repasser par Heidi. Une coche ✓ marque ce qui est déjà collé.
 
@@ -112,7 +112,7 @@ Ce ne sont pas des scripts `.ahk` : MedPasteur ne les lit pas.
 
 Lien **Réglages avancés** : ouvrir `parametrage.json`, modifier, enregistrer, puis lien **Recharger**.
 
-- `raccourcis` : `menu_clavier` (ex. `Ctrl+Alt+H`, `Cmd+Maj+V`, `F9`) et `menu_souris` (ex. `Maj+Clic molette`, `Ctrl+Bouton latéral 1` ; boutons latéraux sur Windows seulement). `""` pour désactiver.
+- `raccourcis` : `menu_clavier` (ex. `Ctrl+Alt+X`, `Cmd+Maj+V`, `F9`) et `menu_souris` (ex. `Maj+Clic molette`, `Ctrl+Bouton latéral 1` ; boutons latéraux sur Windows seulement). `""` pour désactiver.
 - `duree_memoire_minutes` : durée de la synthèse en mémoire (15). `0` = ne rien garder (recopier la synthèse avant chaque document).
 - `mise_en_forme` : `"auto"` (mise en forme sur Mac) ou `"texte"` (texte simple partout).
 - `garder_mise_en_forme` : `true` = coller les marques `**gras**` telles quelles (logiciels qui les interprètent).

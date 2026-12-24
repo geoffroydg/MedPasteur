@@ -239,6 +239,13 @@ def migrer(p: dict, chemin: Path | None) -> dict:
         fourni = json.load(f)
     if int(p.get("version", 1)) >= int(fourni.get("version", 1)):
         return p
+    # Ancien raccourci d'origine (Ctrl+H efface une lettre sur Mac) : remplacé, sauf s'il a été choisi
+    rc = p.get("raccourcis")
+    if isinstance(rc, dict) and rc.get("menu_clavier") == "Ctrl+Alt+H":
+        nouveau = fourni["raccourcis"]["menu_clavier"]
+        pris = [r.get("touches") for r in p.get("mes_raccourcis") or [] if isinstance(r, dict)]
+        if analyser_raccourci(nouveau) not in [analyser_raccourci(t or "") for t in pris]:
+            rc["menu_clavier"] = nouveau
     p["documents"] = fourni["documents"]
     p["version"] = fourni["version"]
     for k, v in fourni.items():
