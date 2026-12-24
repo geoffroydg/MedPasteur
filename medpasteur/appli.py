@@ -16,7 +16,7 @@ from tkinter import messagebox
 
 from pynput import keyboard, mouse
 
-from . import (__version__, adaptation, demarrage, extraction, icone_fond, instance, maj_prompt,
+from . import (__version__, adaptation, demarrage, extraction, icone_fond, installation, instance, maj_prompt,
                mise_en_forme, nouvelle_version, raccourcis_perso,
                secours, systeme)
 from .parametrage import (ErreurParametrage, analyser_raccourci, analyser_touche, charger, chemin_prompt,
@@ -257,6 +257,9 @@ class Appli:
         self.nouvelle: str | None = None    # version publiée plus récente
         self._version_annoncee = False
         self._premiere_verification = True
+        self._prete = None                  # nouvelle version téléchargée, pas encore installée
+        self._telechargement = False
+        self.relancer = False
         self._maj_en_cours = False
         self._maj_erreur = ""
         self._annonce = ""                  # dernière version du prompt signalée
@@ -753,6 +756,16 @@ class Appli:
                 if action == "maj":
                     self._maj_terminee(*valeur)
                     continue
+                if action == "installer":
+                    self._telechargement = False
+                    self._prete, demande = valeur
+                    if self._prete is None:
+                        self._installation_echouee()
+                    else:
+                        self._installer(demande)
+                    if self.fini:
+                        return
+                    continue
                 if action == "version":
                     self._version_trouvee(*valeur)
                     continue
@@ -1119,8 +1132,11 @@ class Appli:
         # Fenêtre seulement au lancement (ou à la demande) : jamais au milieu d'une consultation
         if avec_message and not self._version_annoncee:
             self._version_annoncee = True
-            self.montrer()
-            self.telecharger_version()
+            if self.p.get("mise_a_jour_automatique", True) and installation.possible():
+                self.installer_version()
+            else:
+                self.montrer()
+                self.telecharger_version()
 
     def _afficher_nouvelle_version(self) -> None:
         """Bandeau permanent en haut de la fenêtre."""
@@ -1130,9 +1146,57 @@ class Appli:
                                           highlightbackground="#f59e0b")
         options = {"before": self.cadre_etat} if self.cadre_etat.winfo_manager() else {}
         c.pack(fill="x", pady=(0, 10), **options)
-        tk.Label(c, text=f"Nouvelle version disponible ({self.nouvelle})", bg="#fffbeb", fg=TEXTE,
-                 font=police(10, True)).pack(side="left", padx=12, pady=8)
-        Bouton(c, "Télécharger…", self.telecharger_version).pack(side="right", padx=8, pady=6)
+        self.texte_version = tk.Label(c, text=f"Nouvelle version disponible ({self.nouvelle})", bg="#fffbeb",
+                                      fg=TEXTE, font=police(10, True))
+        self.texte_version.pack(side="left", padx=12, pady=8)
+        if installation.possible():
+            Bouton(c, "Installer", lambda: self.installer_version(demande=True)).pack(side="right", padx=8, pady=6)
+        else:
+            Bouton(c, "Télécharger…", self.telecharger_version).pack(side="right", padx=8, pady=6)
+
+    def installer_version(self, demande: bool = False) -> None:
+        if self._prete is not None:
+            self._installer(demande)
+            return
+        if self._telechargement:
+            return
+        self._telechargement = True
+        self._dire_version("Mise à jour en cours, patientez…")
+
+        def travail():
+            try:
+                prete = installation.preparer()
+            except (OSError, ValueError) as e:
+                print("mise à jour impossible :", e, file=sys.stderr)
+                prete = None
+            self.file.put(("installer", (prete, demande)))
+
+        threading.Thread(target=travail, daemon=True).start()
+
+    def _dire_version(self, texte: str) -> None:
+        if self.cadre_version is not None and self.cadre_version.winfo_exists():
+            self.texte_version.config(text=texte)
+
+    def _installer(self, demande: bool = False) -> None:
+        # Jamais au milieu d'une consultation : on attend que l'utilisateur le demande
+        if not demande and (self.memoire.texte or self._liste is not None
+                            or (self._editeur is not None and self._editeur.fenetre.winfo_exists())):
+            self._dire_version(f"Version {self.nouvelle} prête à installer")
+            return
+        try:
+            installation.installer(self._prete)
+        except OSError as e:
+            print("installation impossible :", e, file=sys.stderr)
+            self._installation_echouee()
+            return
+        self.relancer = True
+        self.quitter()
+
+    def _installation_echouee(self) -> None:
+        self._prete = None
+        self._dire_version(f"Nouvelle version disponible ({self.nouvelle})")
+        self.montrer()
+        self.telecharger_version()
 
     def telecharger_version(self) -> None:
         portable = est_portable()
@@ -1252,7 +1316,8 @@ class Appli:
         for e in self.ecouteurs:
             e.stop()
         try:  # ordinateur d'un confrère : ne laisser aucun texte de patient à coller
-            self._vider_presse_papiers()
+            if not self.relancer:  # simple redémarrage après mise à jour : ne rien effacer
+                self._vider_presse_papiers()
         except Exception:
             pass
         if self.icone is not None and hasattr(self.icone, "stop"):
@@ -1320,4 +1385,8 @@ def principal() -> None:
     if verrou is None:
         racine.destroy()
         return
-    Appli(verrou, racine, cache).lancer()
+    installation.nettoyer()
+    appli = Appli(verrou, racine, cache)
+    appli.lancer()
+    if appli.relancer:  # le verrou est libéré : la nouvelle version peut démarrer
+        installation.relancer(sys.argv[1:])

@@ -28,6 +28,7 @@
   "mes_raccourcis": [],
   "mise_a_jour_prompt": true,
   "alerte_nouvelle_version": true,
+  "mise_a_jour_automatique": true,
   "documents": [
     { "balise": "OBSERVATION", "groupe": "Consultation", "libelle": "Consultation" },
     { "balise": "COURRIER", "groupe": "Courriers", "libelle": "Courrier", "ligne_repere": true },
