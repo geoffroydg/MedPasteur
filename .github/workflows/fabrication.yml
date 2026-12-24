@@ -73,7 +73,11 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :LSUIElement bool true" "dist/MedPasteur.app/Contents/Info.plist"
           /usr/libexec/PlistBuddy -c "Add :NSHumanReadableCopyright string 'Dr Geoffroy Dagher'" "dist/MedPasteur.app/Contents/Info.plist"
           codesign --force --deep --sign - "dist/MedPasteur.app"
+          # Exigence fondée sur l'identifiant (et non sur l'empreinte du fichier) : macOS
+          # conserve l'autorisation « Accessibilité » d'une version à la suivante
+          codesign --force --sign - -r='designated => identifier "fr.medpasteur.app"' "dist/MedPasteur.app"
           codesign --verify --deep "dist/MedPasteur.app"
+          codesign -d -r- "dist/MedPasteur.app" 2>&1 | grep 'designated => identifier "fr.medpasteur.app"'
 
       - name: Zip (Windows)
         if: runner.os == 'Windows'
@@ -211,10 +215,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Publier version.txt
+      - name: Publier les empreintes puis version.txt
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(python3 -c "import medpasteur; print(medpasteur.__version__)")
           echo "$version.${{ github.run_number }}" > version.txt
+          gh release download derniere -D fichiers -p MedPasteur-Windows.zip -p MedPasteur-Mac.zip -p MedPasteur-Linux.tar.gz
+          (cd fichiers && sha256sum MedPasteur-*) > empreintes.txt
+          gh release upload derniere empreintes.txt --clobber
           gh release upload derniere version.txt --clobber

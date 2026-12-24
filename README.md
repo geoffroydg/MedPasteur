@@ -65,9 +65,9 @@ Une mention `[À COMPLÉTER : …]` (élément obligatoire non dit en consultati
 
 **Mise en forme** : sur Mac, le gras, le souligné et le rouge des signes de gravité sont collés si le logiciel les accepte (sinon texte simple). Sur Windows, toujours du texte simple.
 
-## Nouvelle version du logiciel
+## Mise à jour du logiciel
 
-Au lancement (installé ou sur clé USB), MedPasteur vérifie s'il existe une version plus récente. Si oui : un message avec les gestes à faire, puis un bandeau **Télécharger…** dans la fenêtre. Rien n'est installé tout seul ; sans internet, rien ne s'affiche. Toute fusion sur `main` publie une nouvelle version.
+Au lancement (installé ou sur clé USB), s'il existe une version plus récente, MedPasteur la télécharge, la vérifie, se remplace et redémarre, sans rien demander. Les réglages sont conservés. Si une synthèse est en cours, il attend : bouton **Installer** dans la fenêtre. Si l'emplacement est en lecture seule, ou sur Mac tant que l'application n'est pas dans Applications, il propose le téléchargement. Toute fusion sur `main` publie une version installée sur tous les postes : n'y fusionner que ce qui est voulu.
 
 ## Mise à jour automatique du prompt
 
